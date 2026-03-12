@@ -1,0 +1,50 @@
+[project]
+name = "duckworth-mcp"
+version = "0.1.0"
+description = "Cricket analytics MCP server — ball-by-ball stats, records & insights powered by DuckDB"
+requires-python = ">=3.13"
+keywords = ["cricket", "mcp", "duckdb", "analytics", "statistics", "cricsheet", "sports"]
+dependencies = [
+    "fastmcp>=3.1",
+    "duckdb>=1.2",
+    "httpx>=0.28",
+    "pydantic>=2.10",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.9",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+]
+
+[project.scripts]
+duckworth-mcp = "duckworth_mcp.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/ankitksr/duckworth-mcp"
+Repository = "https://github.com/ankitksr/duckworth-mcp"
+Issues = "https://github.com/ankitksr/duckworth-mcp/issues"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/duckworth_mcp"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "SIM", "TCH"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/duckworth_mcp/tools/*.py" = ["E501"]    # SQL strings naturally exceed line length
+"src/duckworth_mcp/ingest/*.py" = ["E501"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.15.5",
+]
