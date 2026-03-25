@@ -11,6 +11,7 @@ import duckdb
 
 DEFAULT_DB_PATH = Path("data/cricket.duckdb")
 SCHEMA_PATH = Path(__file__).parent / "ingest" / "schema.sql"
+INDEXES_PATH = Path(__file__).parent / "ingest" / "indexes.sql"
 
 
 def get_db_path() -> Path:
@@ -31,6 +32,11 @@ def init_db() -> None:
         conn.execute(SCHEMA_PATH.read_text())
     finally:
         conn.close()
+
+
+def create_indexes(conn: duckdb.DuckDBPyConnection) -> None:
+    """Create analytical indexes — call after bulk data loading."""
+    conn.execute(INDEXES_PATH.read_text())
 
 
 def query(sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:

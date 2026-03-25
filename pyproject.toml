@@ -2,8 +2,19 @@
 name = "duckworth-mcp"
 version = "0.1.0"
 description = "Cricket analytics MCP server — ball-by-ball stats, records & insights powered by DuckDB"
+readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.13"
+authors = [{ name = "Ankit Singh", email = "ankitksrdev@gmail.com" }]
 keywords = ["cricket", "mcp", "duckdb", "analytics", "statistics", "cricsheet", "sports"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Games/Entertainment",
+]
 dependencies = [
     "fastmcp>=3.1",
     "duckdb>=1.2",
