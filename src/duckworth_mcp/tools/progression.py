@@ -6,7 +6,7 @@ When did wickets fall during an innings?
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastmcp import FastMCP
 
@@ -15,11 +15,11 @@ from duckworth_mcp.db import query, query_one
 progression_tools = FastMCP("progression-tools")
 
 
-@progression_tools.tool
+@progression_tools.tool()
 def get_innings_progression(
     match_id: Annotated[str, "Cricsheet match ID"],
     innings_number: Annotated[int, "Innings number (1-based)"] = 1,
-) -> dict:
+) -> dict[str, Any]:
     """How did the innings unfold over by over? Run rate, wickets, and key batters at each stage."""
     innings_id = f"{match_id}-{innings_number}"
 
@@ -48,7 +48,7 @@ def get_innings_progression(
         return {
             "match_id": match_id,
             "innings_number": innings_number,
-            "message": "Innings not found.",
+            "info": "Innings not found.",
         }
 
     # Over-by-over breakdown
@@ -59,11 +59,11 @@ def get_innings_progression(
                 d.over_number,
                 SUM(d.runs_total) AS runs_in_over,
                 COUNT(*) FILTER (WHERE d.wicket_kind IS NOT NULL) AS wickets_in_over,
-                list_agg(DISTINCT d.batter, ', ') AS batters,
-                list_agg(DISTINCT d.bowler, ', ') AS bowlers,
+                string_agg(DISTINCT d.batter, ', ') AS batters,
+                string_agg(DISTINCT d.bowler, ', ') AS bowlers,
                 COUNT(*) FILTER (WHERE d.runs_batter IN (4, 6)) AS boundaries,
                 COUNT(*) FILTER (WHERE d.runs_total = 0 AND (d.extras_type IS NULL OR d.extras_type NOT IN ('wides', 'noballs'))) AS dots,
-                list_agg(
+                string_agg(
                     CASE WHEN d.wicket_kind IS NOT NULL
                         THEN d.wicket_player_out || ' (' || d.wicket_kind || ')'
                         ELSE NULL

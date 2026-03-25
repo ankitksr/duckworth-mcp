@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 
 from duckworth_mcp.db import query, query_one
 from duckworth_mcp.queries.filters import MatchFilters, build_match_filters
@@ -183,7 +183,7 @@ def get_emerging_players(
     perspective: Annotated[
         Literal["batting", "bowling"], "Batting or bowling improvement"
     ] = "batting",
-    recent_period: Annotated[str, "DuckDB interval for recent window, e.g. '2 years'"] = "2 years",
+    recent_months: Annotated[int, "Recent window size in months (e.g. 24 for 2 years)"] = 24,
     improvement_threshold: Annotated[float, "Minimum % improvement to qualify"] = 20.0,
     match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
     gender: Annotated[str | None, "Filter: male or female"] = None,
@@ -194,7 +194,10 @@ def get_emerging_players(
     Compares career average vs recent-period average. For batting, higher recent
     average = improvement. For bowling, lower recent average = improvement.
     """
+    from datetime import date, timedelta
+
     f = build_match_filters(_build_filters(match_type=match_type, gender=gender))
+    cutoff_date = (date.today() - timedelta(days=recent_months * 30)).isoformat()
 
     if perspective == "batting":
         order = "improvement_pct DESC"
@@ -220,7 +223,7 @@ def get_emerging_players(
                 ROUND(SUM(bs.runs)::DOUBLE / NULLIF(COUNT(*) - SUM(CASE WHEN bs.not_out THEN 1 ELSE 0 END), 0), 2) AS recent_avg
             FROM batting_scorecard bs
             JOIN matches m ON m.id = bs.match_id
-            WHERE m.start_date >= CURRENT_DATE - INTERVAL '{recent_period}'
+            WHERE m.start_date >= ?
             {f.and_clause}
             GROUP BY bs.player_id
             HAVING COUNT(*) >= 5
@@ -240,8 +243,8 @@ def get_emerging_players(
         ORDER BY {order}
         LIMIT ?
         """
-        # f.params used twice (career + recent CTEs)
-        rows = query(sql, [*f.params, *f.params, improvement_threshold, limit])
+        # f.params used twice (career + recent CTEs); recent_months goes before 2nd f.params
+        rows = query(sql, [*f.params, cutoff_date, *f.params, improvement_threshold, limit])
     else:
         # For bowling, lower average = better, so improvement = career_avg - recent_avg
         sql = f"""
@@ -266,7 +269,7 @@ def get_emerging_players(
                 ROUND(SUM(bw.runs_conceded)::DOUBLE / NULLIF(SUM(bw.wickets), 0), 2) AS recent_avg
             FROM bowling_scorecard bw
             JOIN matches m ON m.id = bw.match_id
-            WHERE m.start_date >= CURRENT_DATE - INTERVAL '{recent_period}'
+            WHERE m.start_date >= ?
             {f.and_clause}
             GROUP BY bw.player_id
             HAVING SUM(bw.wickets) >= 5
@@ -286,7 +289,7 @@ def get_emerging_players(
         ORDER BY improvement_pct DESC
         LIMIT ?
         """
-        rows = query(sql, [*f.params, *f.params, improvement_threshold, limit])
+        rows = query(sql, [*f.params, cutoff_date, *f.params, improvement_threshold, limit])
 
     if not rows:
         return [{"info": "No players found meeting the improvement threshold"}]
@@ -343,7 +346,7 @@ def get_discipline_stats(
             return [{"error": f"Player '{player_name}' not found"}]
         col = "d.batter" if perspective == "batting" else "d.bowler"
         player_clause = f"AND {col} = ?"
-        player_params = [player["id"]]
+        player_params = [player["name"]]
 
     group_col = "d.batter" if perspective == "batting" else "d.bowler"
     label = "batter" if perspective == "batting" else "bowler"
@@ -359,7 +362,7 @@ def get_discipline_stats(
         ROUND(SUM(d.runs_batter)::DOUBLE / NULLIF(COUNT(*), 0) * 100, 1) AS strike_rate
     FROM deliveries d
     JOIN matches m ON m.id = d.match_id
-    JOIN players p ON p.id = {group_col}
+    JOIN players p ON p.name = {group_col}
     WHERE 1=1 {f.and_clause} {phase_clause} {player_clause}
     GROUP BY {group_col}, p.name
     HAVING COUNT(*) >= 60
@@ -461,3 +464,150 @@ def get_milestone_tracker(
     if not rows:
         return [{"info": f"No players found approaching {target} {milestone_type}"}]
     return rows
+
+
+@analysis_tools.tool()
+def get_declaration_patterns(
+    team: Annotated[str | None, "Filter: declaring team"] = None,
+    gender: Annotated[str | None, "Filter: male or female"] = None,
+    season: Annotated[str | None, "Filter: season"] = None,
+    event_name: Annotated[str | None, "Filter: tournament/series (partial)"] = None,
+    date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
+    date_to: Annotated[str | None, "Filter: end date (ISO 8601)"] = None,
+    innings_number: Annotated[int | None, "Filter by innings (1, 2, 3, or 4)"] = None,
+    min_score: Annotated[int | None, "Minimum score at declaration"] = None,
+    limit: Annotated[int, "Maximum notable declarations to return"] = 20,
+) -> dict[str, Any]:
+    """Analyse Test match declaration patterns: when teams declare, at what score, and the match outcome.
+
+    Returns aggregated stats (avg declaration score by innings, win % after declaring)
+    plus a list of notable individual declarations ordered by score descending.
+    Declarations only occur in Test cricket.
+    """
+    f = build_match_filters(
+        _build_filters(
+            match_type="Test",
+            gender=gender,
+            team=team,
+            season=season,
+            event_name=event_name,
+            date_from=date_from,
+            date_to=date_to,
+        ),
+    )
+
+    # Extra filters on innings / score
+    extra_clauses: list[str] = []
+    extra_params: list[Any] = []
+    if innings_number is not None:
+        extra_clauses.append("AND i.innings_number = ?")
+        extra_params.append(innings_number)
+    if min_score is not None:
+        extra_clauses.append("AND i.total_runs >= ?")
+        extra_params.append(min_score)
+    extra_sql = " ".join(extra_clauses)
+
+    # ------------------------------------------------------------------
+    # 1. Aggregated summary: avg score, count, win % by innings number
+    # ------------------------------------------------------------------
+    summary_sql = f"""
+    SELECT
+        i.innings_number,
+        COUNT(*) AS declarations,
+        ROUND(AVG(i.total_runs), 1) AS avg_score,
+        ROUND(AVG(i.total_wickets), 1) AS avg_wickets_lost,
+        ROUND(AVG(i.total_overs), 1) AS avg_overs_batted,
+        MIN(i.total_runs) AS min_score,
+        MAX(i.total_runs) AS max_score,
+        ROUND(100.0 * COUNT(*) FILTER (WHERE m.outcome_winner = i.batting_team)
+              / NULLIF(COUNT(*), 0), 1) AS win_pct_after_declaration
+    FROM innings i
+    JOIN matches m ON m.id = i.match_id
+    WHERE i.declared = true
+      AND m.match_type = 'Test'
+      {f.and_clause}
+      {extra_sql}
+    GROUP BY i.innings_number
+    ORDER BY i.innings_number
+    """
+    summary_rows = query(summary_sql, [*f.params, *extra_params])
+
+    # Overall totals across all innings numbers
+    overall_sql = f"""
+    SELECT
+        COUNT(*) AS total_declarations,
+        ROUND(AVG(i.total_runs), 1) AS avg_score,
+        ROUND(AVG(i.total_wickets), 1) AS avg_wickets_lost,
+        ROUND(AVG(i.total_overs), 1) AS avg_overs_batted,
+        ROUND(100.0 * COUNT(*) FILTER (WHERE m.outcome_winner = i.batting_team)
+              / NULLIF(COUNT(*), 0), 1) AS win_pct_after_declaration
+    FROM innings i
+    JOIN matches m ON m.id = i.match_id
+    WHERE i.declared = true
+      AND m.match_type = 'Test'
+      {f.and_clause}
+      {extra_sql}
+    """
+    overall = query_one(overall_sql, [*f.params, *extra_params])
+
+    # Score-range distribution
+    ranges_sql = f"""
+    SELECT
+        CASE
+            WHEN i.total_runs < 200 THEN 'under_200'
+            WHEN i.total_runs < 300 THEN '200_299'
+            WHEN i.total_runs < 400 THEN '300_399'
+            WHEN i.total_runs < 500 THEN '400_499'
+            WHEN i.total_runs < 600 THEN '500_599'
+            ELSE '600_plus'
+        END AS score_range,
+        COUNT(*) AS declarations,
+        ROUND(100.0 * COUNT(*) FILTER (WHERE m.outcome_winner = i.batting_team)
+              / NULLIF(COUNT(*), 0), 1) AS win_pct
+    FROM innings i
+    JOIN matches m ON m.id = i.match_id
+    WHERE i.declared = true
+      AND m.match_type = 'Test'
+      {f.and_clause}
+      {extra_sql}
+    GROUP BY score_range
+    ORDER BY MIN(i.total_runs)
+    """
+    ranges = query(ranges_sql, [*f.params, *extra_params])
+
+    # ------------------------------------------------------------------
+    # 2. Notable individual declarations (highest scores)
+    # ------------------------------------------------------------------
+    notable_sql = f"""
+    SELECT
+        i.batting_team,
+        i.bowling_team,
+        i.innings_number,
+        i.total_runs,
+        i.total_wickets,
+        i.total_overs,
+        m.venue,
+        m.start_date,
+        m.event_name,
+        m.season,
+        m.outcome_winner,
+        m.outcome_result,
+        m.outcome_by_type,
+        m.outcome_by_amount
+    FROM innings i
+    JOIN matches m ON m.id = i.match_id
+    WHERE i.declared = true
+      AND m.match_type = 'Test'
+      {f.and_clause}
+      {extra_sql}
+    ORDER BY i.total_runs DESC
+    LIMIT ?
+    """
+    notable = query(notable_sql, [*f.params, *extra_params, limit])
+
+    return {
+        "overall": overall,
+        "by_innings_number": summary_rows,
+        "by_score_range": ranges,
+        "notable_declarations": notable,
+    }
