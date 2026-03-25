@@ -133,7 +133,7 @@ Start simple, then go deep:
 
 **Comparisons**
 - "Compare Kohli and Williamson's ODI career stats"
-- "How does Babar Azam bat against pace vs spin in T20Is?"
+- "How does Kohli bat against pace vs spin in Tests?"
 
 **Deep analysis**
 - "Top 5 death-over batters by strike rate in T20Is while chasing"

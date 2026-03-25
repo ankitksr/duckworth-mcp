@@ -23,8 +23,8 @@ Each query exercises multiple tools and requires Claude to synthesise results.
 4. Get the full batter-vs-bowler matchup of Steve Smith against Nathan Lyon,
    R Ashwin, and Ravindra Jadeja in Tests. Who has troubled him the most?
 
-5. Show Babar Azam's batting record against pace vs spin in T20Is, then break
-   it down further by powerplay, middle overs, and death overs.
+5. Show Virat Kohli's batting record against pace vs spin in Tests, then break
+   it down further by innings number and venue country.
 
 6. India vs Australia head-to-head in ODIs since 2015 — win %, toss impact at
    each venue they've played at, and the top 3 run-scorers and wicket-takers
