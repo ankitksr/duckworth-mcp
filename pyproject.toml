@@ -29,6 +29,7 @@ duckworth-mcp = "duckworth_mcp.__main__:main"
 Homepage = "https://github.com/ankitksr/duckworth-mcp"
 Repository = "https://github.com/ankitksr/duckworth-mcp"
 Issues = "https://github.com/ankitksr/duckworth-mcp/issues"
+Twitter = "https://x.com/duckworthmcp"
 
 [build-system]
 requires = ["hatchling"]

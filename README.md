@@ -1,6 +1,6 @@
 # duckworth-mcp
 
-Cricket analytics MCP server — ball-by-ball stats, records and insights powered by DuckDB.
+Cricket analytics MCP server — ball-by-ball stats, records and insights powered by DuckDB. Follow [@duckworthmcp](https://x.com/duckworthmcp) for data-driven cricket insights.
 
 Ask questions in plain English and get answers from 4.5 million deliveries across 9,000+ international and domestic matches. Think ESPNcricinfo's Statsguru, but conversational.
 
