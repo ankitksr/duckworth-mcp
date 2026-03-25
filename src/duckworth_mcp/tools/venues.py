@@ -6,6 +6,8 @@ Is it a batting or bowling ground? What is the bat-first win percentage?
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastmcp import FastMCP
 
 from duckworth_mcp.db import query
@@ -14,17 +16,17 @@ from duckworth_mcp.queries.filters import MatchFilters, build_match_filters
 venue_tools = FastMCP("venue-tools")
 
 
-@venue_tools.tool
+@venue_tools.tool()
 def get_venue_stats(
-    venue: str | None = None,
-    city: str | None = None,
-    match_type: str | None = None,
-    gender: str | None = None,
-    season: str | None = None,
-    event_name: str | None = None,
-    date_from: str | None = None,
-    date_to: str | None = None,
-    limit: int = 10,
+    venue: Annotated[str | None, "Filter: venue name (partial match)"] = None,
+    city: Annotated[str | None, "Filter: city name (partial match)"] = None,
+    match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
+    gender: Annotated[str | None, "Filter: male or female"] = None,
+    season: Annotated[str | None, "Filter: season string e.g. '2023/24'"] = None,
+    event_name: Annotated[str | None, "Filter: tournament/series name (partial)"] = None,
+    date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
+    date_to: Annotated[str | None, "Filter: end date (ISO 8601)"] = None,
+    limit: Annotated[int, "Maximum results to return"] = 10,
 ) -> list[dict]:
     """What are the average scores at a venue? Is it a batting or bowling track?
     What is the bat-first win percentage? Highest and lowest totals?"""
@@ -100,6 +102,6 @@ def get_venue_stats(
     rows = query(sql, params)
 
     if not rows:
-        return [{"message": "No venue data found for the given filters."}]
+        return [{"info": "No venue data found for the given filters."}]
 
     return rows

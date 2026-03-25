@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 
 from duckworth_mcp.db import query
 from duckworth_mcp.queries.filters import MatchFilters, build_match_filters
@@ -16,8 +16,11 @@ fielding_tools = FastMCP("fielding-tools")
 def get_fielding_stats(
     player_name: Annotated[str | None, "Filter: fielder name (partial match)"] = None,
     team: Annotated[str | None, "Filter: team"] = None,
+    opposition: Annotated[str | None, "Filter: opponent team"] = None,
     match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
     gender: Annotated[str | None, "Filter: male or female"] = None,
+    venue: Annotated[str | None, "Filter: venue name (partial)"] = None,
+    city: Annotated[str | None, "Filter: city name (partial)"] = None,
     season: Annotated[str | None, "Filter: season string e.g. '2023/24'"] = None,
     event_name: Annotated[str | None, "Filter: tournament/series name (partial)"] = None,
     date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
@@ -35,6 +38,9 @@ def get_fielding_stats(
             match_type=match_type,
             gender=gender,
             team=team,
+            opposition=opposition,
+            venue=venue,
+            city=city,
             season=season,
             event_name=event_name,
             date_from=date_from,
@@ -42,8 +48,8 @@ def get_fielding_stats(
         )
     )
 
-    # wicket_fielders is a text field; each delivery has at most a few fielders
-    # We unnest comma-separated fielder names to credit each one
+    # Use structured dismissal_fielders (JSON array of player IDs) from
+    # batting_scorecard for reliable ID-based joins instead of name matching.
     player_filter = ""
     player_params: list[Any] = []
     if player_name:
@@ -54,41 +60,27 @@ def get_fielding_stats(
         f"""
         WITH fielding_events AS (
             SELECT
-                d.match_id,
-                d.wicket_kind,
-                TRIM(fielder.name) AS fielder_name
-            FROM deliveries d
-            JOIN matches m ON m.id = d.match_id
-            , LATERAL (
-                SELECT UNNEST(string_split(d.wicket_fielders, ',')) AS name
-            ) fielder
-            WHERE d.wicket_fielders IS NOT NULL
-              AND d.wicket_fielders != ''
+                bs.match_id,
+                bs.dismissal_kind,
+                UNNEST(from_json(bs.dismissal_fielders, '["VARCHAR"]')) AS fielder_id
+            FROM batting_scorecard bs
+            JOIN matches m ON m.id = bs.match_id
+            WHERE bs.dismissal_fielders IS NOT NULL
               {f.and_clause}
-        ),
-        matched AS (
-            SELECT
-                fe.fielder_name,
-                p.id AS player_id,
-                p.name,
-                p.country,
-                fe.wicket_kind,
-                fe.match_id
-            FROM fielding_events fe
-            JOIN players p ON p.name = fe.fielder_name
-            WHERE 1=1 {player_filter}
         )
         SELECT
-            name,
-            country,
-            COUNT(DISTINCT match_id) AS matches,
+            p.name,
+            p.country,
+            COUNT(DISTINCT fe.match_id) AS matches,
             COUNT(*) AS total_dismissals,
-            SUM(CASE WHEN wicket_kind = 'caught' THEN 1 ELSE 0 END) AS catches,
-            SUM(CASE WHEN wicket_kind = 'stumped' THEN 1 ELSE 0 END) AS stumpings,
-            SUM(CASE WHEN wicket_kind = 'run out' THEN 1 ELSE 0 END) AS run_outs,
-            SUM(CASE WHEN wicket_kind NOT IN ('caught', 'stumped', 'run out') THEN 1 ELSE 0 END) AS other
-        FROM matched
-        GROUP BY player_id, name, country
+            SUM(CASE WHEN fe.dismissal_kind = 'caught' THEN 1 ELSE 0 END) AS catches,
+            SUM(CASE WHEN fe.dismissal_kind = 'stumped' THEN 1 ELSE 0 END) AS stumpings,
+            SUM(CASE WHEN fe.dismissal_kind = 'run out' THEN 1 ELSE 0 END) AS run_outs,
+            SUM(CASE WHEN fe.dismissal_kind NOT IN ('caught', 'stumped', 'run out') THEN 1 ELSE 0 END) AS other
+        FROM fielding_events fe
+        JOIN players p ON p.id = fe.fielder_id
+        WHERE 1=1 {player_filter}
+        GROUP BY p.id, p.name, p.country
         ORDER BY total_dismissals DESC
         LIMIT ?
         """,

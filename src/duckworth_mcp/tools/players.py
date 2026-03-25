@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 
 from duckworth_mcp.db import query, query_one
 from duckworth_mcp.queries.filters import MatchFilters, build_match_filters
@@ -73,7 +73,8 @@ def search_players(
     """
     rows = query(
         """
-        SELECT id, name, batting_hand, bowling_style, playing_role, country
+        SELECT id, name, batting_hand, bowling_style, playing_role, country,
+               cricinfo_id, cricbuzz_id, unique_name
         FROM players
         WHERE name ILIKE ?
         ORDER BY name
@@ -193,8 +194,8 @@ def get_player_stats(
             SUM(bw.runs_conceded) AS runs,
             SUM(bw.wickets) AS wickets,
             ROUND(SUM(bw.runs_conceded)::DOUBLE / NULLIF(SUM(bw.wickets), 0), 2) AS average,
-            ROUND(SUM(bw.runs_conceded)::DOUBLE / NULLIF(SUM(bw.overs), 0), 2) AS economy,
-            ROUND(SUM(bw.overs)::DOUBLE * 6 / NULLIF(SUM(bw.wickets), 0), 1) AS strike_rate,
+            ROUND(SUM(bw.runs_conceded)::DOUBLE / NULLIF(SUM(FLOOR(bw.overs) * 6 + ROUND((bw.overs % 1) * 10)) / 6.0, 0), 2) AS economy,
+            ROUND(SUM(FLOOR(bw.overs) * 6 + ROUND((bw.overs % 1) * 10))::DOUBLE / NULLIF(SUM(bw.wickets), 0), 1) AS strike_rate,
             SUM(CASE WHEN bw.wickets >= 5 THEN 1 ELSE 0 END) AS five_wicket_hauls,
             ROUND(SUM(bw.dot_balls)::DOUBLE / NULLIF(SUM(FLOOR(bw.overs) * 6 + ROUND((bw.overs % 1) * 10)), 0) * 100, 1) AS dot_ball_pct
         FROM bowling_scorecard bw
@@ -351,7 +352,7 @@ def get_season_stats(
                 SUM(bw.wickets) AS wickets,
                 SUM(bw.runs_conceded) AS runs,
                 ROUND(SUM(bw.runs_conceded)::DOUBLE / NULLIF(SUM(bw.wickets), 0), 2) AS average,
-                ROUND(SUM(bw.runs_conceded)::DOUBLE / NULLIF(SUM(bw.overs), 0), 2) AS economy,
+                ROUND(SUM(bw.runs_conceded)::DOUBLE / NULLIF(SUM(FLOOR(bw.overs) * 6 + ROUND((bw.overs % 1) * 10)) / 6.0, 0), 2) AS economy,
                 SUM(CASE WHEN bw.wickets >= 5 THEN 1 ELSE 0 END) AS five_wicket_hauls
             FROM bowling_scorecard bw
             JOIN matches m ON m.id = bw.match_id

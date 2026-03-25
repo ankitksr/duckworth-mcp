@@ -6,7 +6,7 @@ What is a team's recent form and win streak?
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastmcp import FastMCP
 
@@ -16,18 +16,18 @@ from duckworth_mcp.queries.filters import MatchFilters, build_match_filters
 team_tools = FastMCP("team-tools")
 
 
-@team_tools.tool
+@team_tools.tool()
 def get_head_to_head(
     team1: Annotated[str, "First team name"],
     team2: Annotated[str, "Second team name"],
-    match_type: str | None = None,
-    gender: str | None = None,
-    venue: str | None = None,
-    city: str | None = None,
-    season: str | None = None,
-    event_name: str | None = None,
-    date_from: str | None = None,
-    date_to: str | None = None,
+    match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
+    gender: Annotated[str | None, "Filter: male or female"] = None,
+    venue: Annotated[str | None, "Filter: venue name (partial)"] = None,
+    city: Annotated[str | None, "Filter: city name (partial)"] = None,
+    season: Annotated[str | None, "Filter: season string e.g. '2023/24'"] = None,
+    event_name: Annotated[str | None, "Filter: tournament/series name (partial)"] = None,
+    date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
+    date_to: Annotated[str | None, "Filter: end date (ISO 8601)"] = None,
 ) -> dict:
     """What is the head-to-head record between two teams? How many wins, losses, draws, and ties?"""
     f = MatchFilters(
@@ -89,18 +89,18 @@ def get_head_to_head(
     }
 
 
-@team_tools.tool
+@team_tools.tool()
 def get_toss_analysis(
-    match_type: str | None = None,
-    gender: str | None = None,
-    team: str | None = None,
-    venue: str | None = None,
-    city: str | None = None,
-    season: str | None = None,
-    event_name: str | None = None,
-    date_from: str | None = None,
-    date_to: str | None = None,
-    group_by: Annotated[str | None, "Group results by 'venue', 'team', or None for overall"] = None,
+    match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
+    gender: Annotated[str | None, "Filter: male or female"] = None,
+    team: Annotated[str | None, "Filter: team"] = None,
+    venue: Annotated[str | None, "Filter: venue name (partial)"] = None,
+    city: Annotated[str | None, "Filter: city name (partial)"] = None,
+    season: Annotated[str | None, "Filter: season string e.g. '2023/24'"] = None,
+    event_name: Annotated[str | None, "Filter: tournament/series name (partial)"] = None,
+    date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
+    date_to: Annotated[str | None, "Filter: end date (ISO 8601)"] = None,
+    group_by: Annotated[Literal["venue", "team"] | None, "Group results by 'venue', 'team', or None for overall"] = None,
 ) -> list[dict]:
     """How does the toss affect match results? What is the bat-first vs chase win percentage?"""
     f = MatchFilters(
@@ -131,7 +131,7 @@ def get_toss_analysis(
             m.toss_winner,
             m.outcome_result
         FROM matches m
-        WHERE m.outcome_result IS NULL OR m.outcome_result NOT IN ('no result')
+        WHERE (m.outcome_result IS NULL OR m.outcome_result NOT IN ('no result'))
         {filt.and_clause}
     )
     SELECT
@@ -161,14 +161,14 @@ def get_toss_analysis(
     return query(sql, filt.params)
 
 
-@team_tools.tool
+@team_tools.tool()
 def get_team_form(
     team: Annotated[str, "Team name"],
     last_n: Annotated[int, "Number of recent matches to consider"] = 10,
-    match_type: str | None = None,
-    gender: str | None = None,
-    date_from: str | None = None,
-    date_to: str | None = None,
+    match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
+    gender: Annotated[str | None, "Filter: male or female"] = None,
+    date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
+    date_to: Annotated[str | None, "Filter: end date (ISO 8601)"] = None,
 ) -> dict:
     """What is a team's recent form? Current win/loss streak and average score over last N matches?"""
     f = MatchFilters(

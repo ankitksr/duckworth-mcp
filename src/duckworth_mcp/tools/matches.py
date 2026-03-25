@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 
 from duckworth_mcp.db import query, query_one
 from duckworth_mcp.queries.filters import MatchFilters, build_match_filters
@@ -70,7 +70,8 @@ def search_matches(
             m.outcome_by_type,
             m.outcome_by_amount,
             m.outcome_result,
-            m.player_of_match
+            m.player_of_match,
+            m.event_stage
         FROM matches m
         {f.where}
         ORDER BY m.start_date DESC
@@ -183,3 +184,127 @@ def get_match_scorecard(
         )
 
     return {"match": match, "innings": innings_data}
+
+
+@match_tools.tool()
+def get_super_over_results(
+    team: Annotated[str | None, "Filter: team involved"] = None,
+    match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
+    gender: Annotated[str | None, "Filter: male or female"] = None,
+    event_name: Annotated[str | None, "Filter: tournament/series name (partial)"] = None,
+    date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
+    date_to: Annotated[str | None, "Filter: end date (ISO 8601)"] = None,
+    limit: Annotated[int, "Maximum results to return"] = 20,
+) -> dict[str, Any]:
+    """Which matches were decided by super overs? Lists matches that went to a
+    super over, showing each team's super over score and the match winner.
+
+    Includes summary stats: total super overs in the dataset and win rate when
+    batting first in the super over.
+    """
+    f = build_match_filters(
+        MatchFilters(
+            match_type=match_type,
+            gender=gender,
+            team=team,
+            event_name=event_name,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    )
+
+    # Find matches with super overs, plus each team's super over score.
+    rows = query(
+        f"""
+        WITH super_over_matches AS (
+            SELECT DISTINCT match_id
+            FROM innings
+            WHERE super_over = true
+        ),
+        super_over_scores AS (
+            SELECT
+                i.match_id,
+                i.innings_number,
+                i.batting_team,
+                i.bowling_team,
+                i.total_runs,
+                i.total_wickets,
+                i.total_overs
+            FROM innings i
+            JOIN super_over_matches som ON som.match_id = i.match_id
+            WHERE i.super_over = true
+            ORDER BY i.innings_number
+        )
+        SELECT
+            m.id AS match_id,
+            m.match_type,
+            m.gender,
+            m.team1,
+            m.team2,
+            m.start_date,
+            m.venue,
+            m.city,
+            m.event_name,
+            m.event_stage,
+            m.season,
+            m.outcome_winner,
+            so1.batting_team AS so_batting_first_team,
+            so1.total_runs AS so_batting_first_runs,
+            so1.total_wickets AS so_batting_first_wickets,
+            so2.batting_team AS so_batting_second_team,
+            so2.total_runs AS so_batting_second_runs,
+            so2.total_wickets AS so_batting_second_wickets
+        FROM matches m
+        JOIN super_over_matches som ON som.match_id = m.id
+        LEFT JOIN super_over_scores so1
+            ON so1.match_id = m.id AND so1.innings_number = (
+                SELECT MIN(s.innings_number) FROM super_over_scores s WHERE s.match_id = m.id
+            )
+        LEFT JOIN super_over_scores so2
+            ON so2.match_id = m.id AND so2.innings_number = (
+                SELECT MAX(s.innings_number) FROM super_over_scores s
+                WHERE s.match_id = m.id AND s.innings_number > so1.innings_number
+            )
+        {f.where}
+        ORDER BY m.start_date DESC
+        LIMIT ?
+        """,
+        [*f.params, limit],
+    )
+
+    # Summary stats.
+    total_super_overs = len(rows) if len(rows) < limit else query_one(
+        f"""
+        SELECT COUNT(DISTINCT i.match_id) AS total
+        FROM innings i
+        JOIN matches m ON m.id = i.match_id
+        WHERE i.super_over = true
+        {f.and_clause}
+        """,
+        f.params,
+    )
+
+    if isinstance(total_super_overs, dict):
+        total_super_overs = total_super_overs["total"]
+
+    # Win rate when batting first in the super over.
+    bat_first_wins = 0
+    bat_first_total = 0
+    for row in rows:
+        if row.get("so_batting_first_team") and row.get("outcome_winner"):
+            bat_first_total += 1
+            if row["so_batting_first_team"] == row["outcome_winner"]:
+                bat_first_wins += 1
+
+    bat_first_win_pct = (
+        round(bat_first_wins / bat_first_total * 100, 1) if bat_first_total else None
+    )
+
+    return {
+        "total_super_overs": total_super_overs,
+        "bat_first_in_super_over_wins": bat_first_wins,
+        "bat_first_in_super_over_total": bat_first_total,
+        "bat_first_in_super_over_win_pct": bat_first_win_pct,
+        "limit": limit,
+        "matches": rows,
+    }
