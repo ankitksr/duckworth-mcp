@@ -134,6 +134,7 @@ Start simple, then go deep:
 **Comparisons**
 - "Compare Kohli and Williamson's ODI career stats"
 - "How does Kohli bat against pace vs spin in Tests?"
+- "Trace Rohit Sharma's ODI century timeline"
 
 **Deep analysis**
 - "Top 5 death-over batters by strike rate in T20Is while chasing"
