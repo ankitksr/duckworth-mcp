@@ -11,7 +11,12 @@ CREATE TABLE IF NOT EXISTS players (
     batting_hand    VARCHAR,               -- 'Right hand bat', 'Left hand bat'
     bowling_style   VARCHAR,               -- 'Right arm fast', 'Legbreak', etc.
     playing_role    VARCHAR,               -- 'Batter', 'Bowler', 'Allrounder', 'Wicketkeeper Batter'
-    country         VARCHAR
+    country         VARCHAR,
+    cricinfo_id     VARCHAR,               -- ESPNcricinfo player ID (from people.csv key_cricinfo)
+    cricbuzz_id     VARCHAR,               -- Cricbuzz player ID (from people.csv key_cricbuzz)
+    unique_name     VARCHAR,               -- Cricsheet disambiguated name (e.g. 'M Kumar (1)')
+    bowling_style_broad VARCHAR,           -- 'Pace', 'Spin', or NULL (derived from bowling_style)
+    bowling_style_arm   VARCHAR            -- 'Left-arm Pace', 'Right-arm Spin', etc. (derived)
 );
 
 CREATE TABLE IF NOT EXISTS venues (
@@ -50,6 +55,8 @@ CREATE TABLE IF NOT EXISTS matches (
     toss_winner     VARCHAR,
     toss_decision   VARCHAR,               -- bat, field
     player_of_match VARCHAR,
+    event_stage     VARCHAR,               -- Final, Semi Final, Super 10, etc.
+    ingested_at     TIMESTAMP,             -- when this match was ingested
     -- Series grouping (derived)
     series_id       VARCHAR
 );
@@ -112,15 +119,17 @@ CREATE TABLE IF NOT EXISTS series (
     event_name      VARCHAR NOT NULL,
     season          VARCHAR,
     match_type      VARCHAR,
-    team1           VARCHAR,
-    team2           VARCHAR,
+    series_type     VARCHAR NOT NULL DEFAULT 'bilateral',  -- 'bilateral' or 'tournament'
+    team1           VARCHAR,               -- bilateral only
+    team2           VARCHAR,               -- bilateral only
     start_date      DATE,
     end_date        DATE,
+    num_teams       INTEGER DEFAULT 2,
     total_matches   INTEGER DEFAULT 0,
     total_runs      INTEGER DEFAULT 0,
     total_wickets   INTEGER DEFAULT 0,
-    winner          VARCHAR,               -- series winner
-    score_line      VARCHAR,               -- e.g. '2-1'
+    winner          VARCHAR,               -- bilateral: series winner; tournament: champion
+    score_line      VARCHAR,               -- bilateral only, e.g. '2-1'
     significance    INTEGER DEFAULT 3      -- 1-5 scale
 );
 
@@ -137,8 +146,8 @@ CREATE TABLE IF NOT EXISTS batting_scorecard (
     strike_rate     DOUBLE,
     not_out         BOOLEAN DEFAULT FALSE,
     dismissal_kind  VARCHAR,
-    dismissal_bowler VARCHAR,
-    dismissal_fielder VARCHAR,
+    dismissal_bowler_id VARCHAR,           -- FK to players(id); bowler who took the wicket
+    dismissal_fielders VARCHAR,            -- JSON array of player IDs, e.g. '["abc123"]'
     dismissal_text  VARCHAR
 );
 
@@ -226,46 +235,11 @@ CREATE TABLE IF NOT EXISTS playing_xi (
     PRIMARY KEY (match_id, player_id)
 );
 
---------------------------------------------------------------------
--- INDEXES for analytical queries
---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS match_officials (
+    match_id        VARCHAR NOT NULL REFERENCES matches(id),
+    name            VARCHAR NOT NULL,
+    role            VARCHAR NOT NULL,      -- 'umpire', 'tv_umpire', 'reserve_umpire', 'match_referee'
+    PRIMARY KEY (match_id, name, role)
+);
 
-CREATE INDEX IF NOT EXISTS idx_matches_type ON matches(match_type);
-CREATE INDEX IF NOT EXISTS idx_matches_season ON matches(season);
-CREATE INDEX IF NOT EXISTS idx_matches_date ON matches(start_date);
-CREATE INDEX IF NOT EXISTS idx_matches_teams ON matches(team1, team2);
-CREATE INDEX IF NOT EXISTS idx_matches_event ON matches(event_name);
-CREATE INDEX IF NOT EXISTS idx_matches_series ON matches(series_id);
-CREATE INDEX IF NOT EXISTS idx_matches_venue ON matches(venue_id);
-
-CREATE INDEX IF NOT EXISTS idx_innings_match ON innings(match_id);
-CREATE INDEX IF NOT EXISTS idx_innings_team ON innings(batting_team);
-
-CREATE INDEX IF NOT EXISTS idx_del_innings ON deliveries(innings_id);
-CREATE INDEX IF NOT EXISTS idx_del_match ON deliveries(match_id);
-CREATE INDEX IF NOT EXISTS idx_del_batter ON deliveries(batter);
-CREATE INDEX IF NOT EXISTS idx_del_bowler ON deliveries(bowler);
-CREATE INDEX IF NOT EXISTS idx_del_over ON deliveries(over_number);
-
-CREATE INDEX IF NOT EXISTS idx_bat_sc_player ON batting_scorecard(player_id);
-CREATE INDEX IF NOT EXISTS idx_bat_sc_match ON batting_scorecard(match_id);
-CREATE INDEX IF NOT EXISTS idx_bat_sc_innings ON batting_scorecard(innings_id);
-
-CREATE INDEX IF NOT EXISTS idx_bowl_sc_player ON bowling_scorecard(player_id);
-CREATE INDEX IF NOT EXISTS idx_bowl_sc_match ON bowling_scorecard(match_id);
-
-CREATE INDEX IF NOT EXISTS idx_partnership_innings ON partnerships(innings_id);
-CREATE INDEX IF NOT EXISTS idx_partnership_match ON partnerships(match_id);
-
-CREATE INDEX IF NOT EXISTS idx_fow_innings ON fall_of_wickets(innings_id);
-
-CREATE INDEX IF NOT EXISTS idx_milestone_match ON milestones(match_id);
-CREATE INDEX IF NOT EXISTS idx_milestone_player ON milestones(player_id);
-CREATE INDEX IF NOT EXISTS idx_milestone_type ON milestones(milestone_type);
-
-CREATE INDEX IF NOT EXISTS idx_era_team ON eras(team);
-
-CREATE INDEX IF NOT EXISTS idx_drs_match ON drs_reviews(match_id);
-
-CREATE INDEX IF NOT EXISTS idx_xi_match ON playing_xi(match_id);
-CREATE INDEX IF NOT EXISTS idx_xi_player ON playing_xi(player_id);
+-- NOTE: Indexes are created AFTER bulk loading via indexes.sql for performance.
