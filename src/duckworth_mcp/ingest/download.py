@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import zipfile
+from dataclasses import dataclass
 from pathlib import Path  # noqa: TC003 — used at runtime
 
 import httpx
@@ -16,17 +17,46 @@ logger = logging.getLogger(__name__)
 
 BASE_URL = "https://cricsheet.org/downloads"
 
-# ZIP archives keyed by (format, gender) -> filename
-ZIP_FILES: list[str] = [
-    "tests_male_json.zip",
-    "odis_male_json.zip",
-    "t20s_male_json.zip",
-    "tests_female_json.zip",
-    "odis_female_json.zip",
-    "t20s_female_json.zip",
+
+@dataclass(frozen=True)
+class DataSource:
+    """A downloadable Cricsheet ZIP archive."""
+
+    zip_name: str   # e.g. "ipl_json.zip"
+    category: str   # "international" or "domestic"
+
+    @property
+    def dir_name(self) -> str:
+        """Directory name after extraction: 'ipl_json.zip' -> 'ipl'."""
+        return self.zip_name.removesuffix("_json.zip")
+
+
+# Single source of truth for all Cricsheet data sources.
+# To add a new league, append a DataSource here — loader.py derives FORMAT_DIRS
+# from this list automatically.
+# See docs/cricsheet-sources.md for full inventory of available sources.
+DATA_SOURCES: list[DataSource] = [
+    # International
+    DataSource("tests_male_json.zip", "international"),
+    DataSource("odis_male_json.zip", "international"),
+    DataSource("t20s_male_json.zip", "international"),
+    DataSource("tests_female_json.zip", "international"),
+    DataSource("odis_female_json.zip", "international"),
+    DataSource("t20s_female_json.zip", "international"),
+    # Domestic leagues
+    DataSource("ipl_json.zip", "domestic"),
 ]
 
-PEOPLE_CSV_URL = f"{BASE_URL}/people.csv"
+# Backward-compatible flat list (used by download_cricsheet)
+ZIP_FILES: list[str] = [src.zip_name for src in DATA_SOURCES]
+
+PEOPLE_CSV_URL = "https://cricsheet.org/register/people.csv"
+
+# Player metadata CSV from cricketdata R package (adds batting_style, bowling_style, playing_role)
+# Source: https://github.com/ropenscilabs/cricketdata — bundled in mavaali/cricket-mcp
+PLAYER_META_CSV_URL = (
+    "https://raw.githubusercontent.com/mavaali/cricket-mcp/main/data/player_meta.csv"
+)
 
 
 def _extract_dir_name(zip_name: str) -> str:
@@ -113,6 +143,28 @@ def download_cricsheet(data_dir: Path) -> None:
                 total_files += existing
 
     logger.info("Total match files available: %d", total_files)
+
+
+def download_player_meta(data_dir: Path) -> Path:
+    """Download player_meta.csv from cricketdata R package.
+
+    This CSV provides batting_style, bowling_style, and playing_role
+    for ~16K players, keyed by cricsheet_id.
+
+    Args:
+        data_dir: Root data directory.
+
+    Returns:
+        Path to the downloaded player_meta.csv file.
+    """
+    raw_dir = data_dir / "raw"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    dest = raw_dir / "player_meta.csv"
+
+    with httpx.Client(timeout=httpx.Timeout(30.0), follow_redirects=True) as client:
+        _download_file(client, PLAYER_META_CSV_URL, dest)
+
+    return dest
 
 
 def download_player_registry(data_dir: Path) -> Path:

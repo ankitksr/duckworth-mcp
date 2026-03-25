@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+from datetime import UTC, datetime
 from pathlib import Path  # noqa: TC003 — used at runtime
 from typing import Any
 
@@ -110,6 +111,21 @@ def _fielder_names(wicket: dict[str, Any]) -> str:
     return ", ".join(n for n in names if n)
 
 
+def _fielder_ids_json(
+    wicket: dict[str, Any], registry: dict[str, str]
+) -> str | None:
+    """Extract fielder player IDs as a JSON array string."""
+    fielders = wicket.get("fielders", [])
+    ids: list[str] = []
+    for f in fielders:
+        name = f.get("name", "") if isinstance(f, dict) else f
+        if name:
+            pid = registry.get(name)
+            if pid:
+                ids.append(pid)
+    return json.dumps(ids) if ids else None
+
+
 def parse_match(filepath: Path) -> dict[str, Any] | None:
     """Parse a single Cricsheet JSON match file.
 
@@ -178,6 +194,8 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
         "toss_winner": info.get("toss", {}).get("winner"),
         "toss_decision": info.get("toss", {}).get("decision"),
         "player_of_match": pom[0] if pom else None,
+        "event_stage": event.get("stage") if isinstance(event, dict) else None,
+        "ingested_at": datetime.now(UTC).isoformat(),
         "series_id": None,  # derived later
     }
 
@@ -199,13 +217,24 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                 }
             )
 
-    # Captain / keeper flags from registry
-    # Some files store these under info.registry with "captain" / "keeper" keys
-    # but the standard way in Cricsheet is under info.players as a list and
-    # captain/keeper noted in the innings data or a top-level key.
-    # Check for top-level "toss.winner" pattern or explicit captain keys.
-    # Cricsheet v2 uses info.registry.people for IDs only; captain/keeper
-    # may appear under info as separate keys or not at all.
+    # Captain / keeper flags: Cricsheet v2 JSON does not include captain/keeper
+    # annotations. These columns remain FALSE until populated by an external
+    # enrichment source (e.g. ESPNcricinfo via cricinfo_id).
+
+    # -- Match officials --
+    officials_records: list[dict[str, Any]] = []
+    officials_data = info.get("officials", {})
+    official_role_map = {
+        "umpires": "umpire",
+        "tv_umpires": "tv_umpire",
+        "reserve_umpires": "reserve_umpire",
+        "match_referees": "match_referee",
+    }
+    for key, role in official_role_map.items():
+        for name in officials_data.get(key, []):
+            officials_records.append(
+                {"match_id": match_id, "name": name, "role": role}
+            )
 
     # -- Process innings --
     all_innings: list[dict[str, Any]] = []
@@ -307,8 +336,8 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                         "sixes": 0,
                         "not_out": True,
                         "dismissal_kind": None,
-                        "dismissal_bowler": None,
-                        "dismissal_fielder": None,
+                        "dismissal_bowler_id": None,
+                        "dismissal_fielders": None,
                         "dismissal_text": None,
                     }
                     batting_order.append(batter)
@@ -405,6 +434,7 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                     kind = wicket.get("kind", "")
                     player_out = wicket.get("player_out", "")
                     fielders_str = _fielder_names(wicket)
+                    fielders_json = _fielder_ids_json(wicket, registry)
 
                     # Only the first wicket goes on the delivery record
                     if w_idx == 0:
@@ -420,9 +450,9 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                         ps["dismissal_kind"] = kind
                         # Bowler gets credit for caught and bowled too
                         if kind in BOWLER_WICKETS:
-                            ps["dismissal_bowler"] = bowler
-                        if fielders_str:
-                            ps["dismissal_fielder"] = fielders_str
+                            ps["dismissal_bowler_id"] = registry.get(bowler)
+                        if fielders_json:
+                            ps["dismissal_fielders"] = fielders_json
 
                         # Build dismissal text
                         ps["dismissal_text"] = _dismissal_text(
@@ -442,8 +472,8 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                                 "sixes": 0,
                                 "not_out": kind == "retired hurt",
                                 "dismissal_kind": kind,
-                                "dismissal_bowler": bowler if kind in BOWLER_WICKETS else None,
-                                "dismissal_fielder": fielders_str or None,
+                                "dismissal_bowler_id": registry.get(bowler) if kind in BOWLER_WICKETS else None,
+                                "dismissal_fielders": fielders_json,
                                 "dismissal_text": _dismissal_text(
                                     kind,
                                     bowler,
@@ -524,6 +554,14 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                     else:
                         reviewing_team = review_by
 
+                    # Derive review_type from wicket kind on this delivery.
+                    # Cricsheet review.type is always "wicket" (a category flag),
+                    # NOT the specific dismissal type. The actual dismissal type
+                    # (lbw, caught, etc.) comes from the wicket on the delivery.
+                    derived_review_type: str | None = None
+                    if wickets:
+                        derived_review_type = wickets[0].get("kind")
+
                     drs_id = f"{innings_id}-drs-{over_num}-{ball_in_over}"
                     all_drs.append(
                         {
@@ -537,7 +575,7 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                             "umpire": review.get("umpire"),
                             "original_decision": None,
                             "review_result": normalized_result,
-                            "review_type": review.get("type"),
+                            "review_type": derived_review_type,
                         }
                     )
 
@@ -545,7 +583,7 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                     delivery_record["review_umpire"] = review.get("umpire")
                     delivery_record["review_batter"] = review.get("batter")
                     delivery_record["review_decision"] = review_decision
-                    delivery_record["review_type"] = review.get("type")
+                    delivery_record["review_type"] = derived_review_type
                     delivery_record["review_umpires_call"] = review_umpires_call
 
                 all_deliveries.append(delivery_record)
@@ -620,8 +658,8 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                     "strike_rate": round(sr, 2),
                     "not_out": bs["not_out"],
                     "dismissal_kind": bs["dismissal_kind"],
-                    "dismissal_bowler": bs.get("dismissal_bowler"),
-                    "dismissal_fielder": bs.get("dismissal_fielder"),
+                    "dismissal_bowler_id": bs.get("dismissal_bowler_id"),
+                    "dismissal_fielders": bs.get("dismissal_fielders"),
                     "dismissal_text": bs.get("dismissal_text"),
                 }
             )
@@ -721,6 +759,7 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
         "milestones": all_milestones,
         "drs_reviews": all_drs,
         "playing_xi": playing_xi_records,
+        "match_officials": officials_records,
     }
 
 
@@ -774,10 +813,11 @@ def _dismissal_text(kind: str, bowler: str, fielders: str, player_out: str) -> s
 def parse_player_registry(csv_path: Path) -> list[dict[str, Any]]:
     """Parse Cricsheet people.csv into player dicts.
 
-    The CSV has columns: identifier, name, unique_name, key_cricinfo,
-    key_cricinfo_2, batting, bowling, ... (varies by version).
+    The CSV columns include: identifier, name, unique_name, key_cricinfo,
+    key_cricbuzz, and various other cross-reference keys.
 
-    We extract id (identifier), name, batting_hand, bowling_style.
+    Note: people.csv does NOT contain batting_hand or bowling_style columns;
+    those must be populated from an external enrichment source.
     """
     players: list[dict[str, Any]] = []
     with csv_path.open(newline="", encoding="utf-8") as f:
@@ -791,10 +831,15 @@ def parse_player_registry(csv_path: Path) -> list[dict[str, Any]]:
                 {
                     "id": identifier,
                     "name": name,
-                    "batting_hand": row.get("batting_hand", "").strip() or None,
-                    "bowling_style": row.get("bowling_style", "").strip() or None,
-                    "playing_role": None,  # not in Cricsheet data
-                    "country": None,  # not in Cricsheet data
+                    "batting_hand": None,   # not in Cricsheet people.csv
+                    "bowling_style": None,   # not in Cricsheet people.csv
+                    "playing_role": None,    # enrichment-only
+                    "country": None,         # derived post-load from match appearances
+                    "cricinfo_id": row.get("key_cricinfo", "").strip() or None,
+                    "cricbuzz_id": row.get("key_cricbuzz", "").strip() or None,
+                    "unique_name": row.get("unique_name", "").strip() or None,
+                    "bowling_style_broad": None,  # derived during enrichment
+                    "bowling_style_arm": None,    # derived during enrichment
                 }
             )
     logger.info("Parsed %d players from registry", len(players))
