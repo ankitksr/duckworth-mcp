@@ -111,9 +111,7 @@ def _fielder_names(wicket: dict[str, Any]) -> str:
     return ", ".join(n for n in names if n)
 
 
-def _fielder_ids_json(
-    wicket: dict[str, Any], registry: dict[str, str]
-) -> str | None:
+def _fielder_ids_json(wicket: dict[str, Any], registry: dict[str, str]) -> str | None:
     """Extract fielder player IDs as a JSON array string."""
     fielders = wicket.get("fielders", [])
     ids: list[str] = []
@@ -232,9 +230,7 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
     }
     for key, role in official_role_map.items():
         for name in officials_data.get(key, []):
-            officials_records.append(
-                {"match_id": match_id, "name": name, "role": role}
-            )
+            officials_records.append({"match_id": match_id, "name": name, "role": role})
 
     # -- Process innings --
     all_innings: list[dict[str, Any]] = []
@@ -711,11 +707,7 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
 
             # Economy: runs per over
             total_overs_bowled = total_balls / balls_per_over if balls_per_over else 0
-            economy = (
-                round(bw["runs_conceded"] / total_overs_bowled, 2)
-                if total_overs_bowled > 0
-                else 0.0
-            )
+            economy = round(bw["runs_conceded"] / total_overs_bowled, 2) if total_overs_bowled > 0 else 0.0
 
             all_bowling.append(
                 {
@@ -831,15 +823,15 @@ def parse_player_registry(csv_path: Path) -> list[dict[str, Any]]:
                 {
                     "id": identifier,
                     "name": name,
-                    "batting_hand": None,   # not in Cricsheet people.csv
-                    "bowling_style": None,   # not in Cricsheet people.csv
-                    "playing_role": None,    # enrichment-only
-                    "country": None,         # derived post-load from match appearances
+                    "batting_hand": None,  # not in Cricsheet people.csv
+                    "bowling_style": None,  # not in Cricsheet people.csv
+                    "playing_role": None,  # enrichment-only
+                    "country": None,  # derived post-load from match appearances
                     "cricinfo_id": row.get("key_cricinfo", "").strip() or None,
                     "cricbuzz_id": row.get("key_cricbuzz", "").strip() or None,
                     "unique_name": row.get("unique_name", "").strip() or None,
                     "bowling_style_broad": None,  # derived during enrichment
-                    "bowling_style_arm": None,    # derived during enrichment
+                    "bowling_style_arm": None,  # derived during enrichment
                 }
             )
     logger.info("Parsed %d players from registry", len(players))

@@ -180,8 +180,6 @@ def get_tournament_summary(
         result["last_match"] = str(meta[0]["last_match"]) if meta[0]["last_match"] else None
 
     if result.get("total_matches", 0) == 0:
-        result["info"] = (
-            "No matches found for this tournament. Try a broader event_name or different season."
-        )
+        result["info"] = "No matches found for this tournament. Try a broader event_name or different season."
 
     return result

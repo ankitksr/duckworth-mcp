@@ -144,10 +144,7 @@ def _bulk_insert(
     if upsert:
         placeholders = ", ".join(["?"] * len(columns))
         set_clause = ", ".join(f"{c} = EXCLUDED.{c}" for c in columns)
-        sql = (
-            f"INSERT INTO {table} ({col_names}) VALUES ({placeholders}) "
-            f"ON CONFLICT DO UPDATE SET {set_clause}"
-        )
+        sql = f"INSERT INTO {table} ({col_names}) VALUES ({placeholders}) ON CONFLICT DO UPDATE SET {set_clause}"
         values = [tuple(row.get(col) for col in columns) for row in rows]
         conn.executemany(sql, values)
         return len(values)
@@ -159,10 +156,7 @@ def _bulk_insert(
         # 1. Clone target table structure (inherits column types, no constraints)
         conn.execute(f"DROP TABLE IF EXISTS {staging}")
         conn.execute(f"CREATE TEMP TABLE {staging} AS SELECT * FROM {table} LIMIT 0")
-        conn.execute(
-            f"COPY {staging} ({col_names}) FROM '{csv_path}' "
-            f"(FORMAT CSV, HEADER, NULL '{_NULL_SENTINEL}')"
-        )
+        conn.execute(f"COPY {staging} ({col_names}) FROM '{csv_path}' (FORMAT CSV, HEADER, NULL '{_NULL_SENTINEL}')")
     finally:
         os.unlink(csv_path)
 
@@ -175,9 +169,7 @@ def _bulk_insert(
 
     # FK existence checks (skip nullable FK columns like player_out_id)
     for fk_col, parent_table in fk_refs.items():
-        where_clauses.append(
-            f"(s.{fk_col} IS NULL OR s.{fk_col} IN (SELECT id FROM {parent_table}))"
-        )
+        where_clauses.append(f"(s.{fk_col} IS NULL OR s.{fk_col} IN (SELECT id FROM {parent_table}))")
 
     if where_clauses:
         select += " WHERE " + " AND ".join(where_clauses)
@@ -185,9 +177,7 @@ def _bulk_insert(
     # Dedup: keep first row per PK
     if pk_cols:
         pk_list = ", ".join(f"s.{c}" for c in pk_cols)
-        select += (
-            f" QUALIFY ROW_NUMBER() OVER (PARTITION BY {pk_list} ORDER BY (SELECT NULL)) = 1"
-        )
+        select += f" QUALIFY ROW_NUMBER() OVER (PARTITION BY {pk_list} ORDER BY (SELECT NULL)) = 1"
 
     inserted = conn.execute(f"INSERT INTO {table} ({col_names}) {select}").fetchone()
     count = inserted[0] if inserted else 0
@@ -198,8 +188,6 @@ def _bulk_insert(
 
     conn.execute(f"DROP TABLE IF EXISTS {staging}")
     return count
-
-
 
 
 # Column orderings matching schema.sql
@@ -369,8 +357,17 @@ PLAYING_XI_COLS = [
 ]
 
 PLAYER_COLS = [
-    "id", "name", "batting_hand", "bowling_style", "playing_role", "country",
-    "cricinfo_id", "cricbuzz_id", "unique_name", "bowling_style_broad", "bowling_style_arm",
+    "id",
+    "name",
+    "batting_hand",
+    "bowling_style",
+    "playing_role",
+    "country",
+    "cricinfo_id",
+    "cricbuzz_id",
+    "unique_name",
+    "bowling_style_broad",
+    "bowling_style_arm",
 ]
 
 OFFICIALS_COLS = ["match_id", "name", "role"]
@@ -780,7 +777,8 @@ def _enrich_venue_countries(conn: duckdb.DuckDBPyConnection) -> int:
         "Afghanistan Premier League": "Afghanistan",
     }
     for league, country in league_countries.items():
-        res = conn.execute("""
+        res = conn.execute(
+            """
             UPDATE venues
             SET country = ?
             WHERE country IS NULL
@@ -790,7 +788,9 @@ def _enrich_venue_countries(conn: duckdb.DuckDBPyConnection) -> int:
                   JOIN matches m ON m.venue_id = v.id
                   WHERE m.event_name ILIKE ?
               )
-        """, [country, f"%{league}%"]).fetchone()
+        """,
+            [country, f"%{league}%"],
+        ).fetchone()
         if res and res[0] > 0:
             count += res[0]
 
@@ -865,7 +865,9 @@ def _derive_player_countries(conn: duckdb.DuckDBPyConnection) -> int:
     total = conn.execute("SELECT COUNT(*) FROM players").fetchone()[0]
     logger.info(
         "  Player country coverage: %d / %d (%.1f%%)",
-        count, total, 100.0 * count / total if total else 0,
+        count,
+        total,
+        100.0 * count / total if total else 0,
     )
     return count
 
@@ -1101,8 +1103,7 @@ def _load_player_meta(conn: duckdb.DuckDBPyConnection, csv_path: Path) -> None:
     meta_cols = {
         row[0]
         for row in conn.execute(
-            "SELECT column_name FROM information_schema.columns "
-            "WHERE table_name = '_tmp_player_meta'"
+            "SELECT column_name FROM information_schema.columns WHERE table_name = '_tmp_player_meta'"
         ).fetchall()
     }
     id_col = None
@@ -1113,9 +1114,7 @@ def _load_player_meta(conn: duckdb.DuckDBPyConnection, csv_path: Path) -> None:
 
     if not id_col:
         logger.error(
-            "Cannot find ID column in player_meta.csv. "
-            "Expected one of: cricsheet_id, player_id, identifier. "
-            "Found: %s",
+            "Cannot find ID column in player_meta.csv. Expected one of: cricsheet_id, player_id, identifier. Found: %s",
             meta_cols,
         )
         return
@@ -1267,9 +1266,11 @@ def _derive_bowling_styles(conn: duckdb.DuckDBPyConnection) -> None:
         FROM players
     """).fetchone()
     logger.info(
-        "  Players with: batting_hand=%d, bowling_style=%d, "
-        "bowling_style_broad=%d, playing_role=%d",
-        stats[0], stats[1], stats[2], stats[3],
+        "  Players with: batting_hand=%d, bowling_style=%d, bowling_style_broad=%d, playing_role=%d",
+        stats[0],
+        stats[1],
+        stats[2],
+        stats[3],
     )
 
 

@@ -7,10 +7,7 @@ import sys
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description=(
-            "Cricket analytics MCP server"
-            " — ball-by-ball stats, records & insights powered by DuckDB"
-        ),
+        description=("Cricket analytics MCP server — ball-by-ball stats, records & insights powered by DuckDB"),
     )
     parser.add_argument(
         "--transport",

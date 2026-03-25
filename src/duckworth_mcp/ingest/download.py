@@ -22,8 +22,8 @@ BASE_URL = "https://cricsheet.org/downloads"
 class DataSource:
     """A downloadable Cricsheet ZIP archive."""
 
-    zip_name: str   # e.g. "ipl_json.zip"
-    category: str   # "international" or "domestic"
+    zip_name: str  # e.g. "ipl_json.zip"
+    category: str  # "international" or "domestic"
 
     @property
     def dir_name(self) -> str:
@@ -54,9 +54,7 @@ PEOPLE_CSV_URL = "https://cricsheet.org/register/people.csv"
 
 # Player metadata CSV from cricketdata R package (adds batting_style, bowling_style, playing_role)
 # Source: https://github.com/ropenscilabs/cricketdata — bundled in mavaali/cricket-mcp
-PLAYER_META_CSV_URL = (
-    "https://raw.githubusercontent.com/mavaali/cricket-mcp/main/data/player_meta.csv"
-)
+PLAYER_META_CSV_URL = "https://raw.githubusercontent.com/mavaali/cricket-mcp/main/data/player_meta.csv"
 
 
 def _download_file(

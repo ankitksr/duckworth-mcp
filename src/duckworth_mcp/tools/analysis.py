@@ -72,9 +72,7 @@ _PHASE_OVERS: dict[str, tuple[int, int]] = {
 @analysis_tools.tool()
 def get_what_if(
     player_name: Annotated[str, "Player name (or partial match)"],
-    perspective: Annotated[
-        Literal["batting", "bowling"], "Batting or bowling counterfactual"
-    ] = "batting",
+    perspective: Annotated[Literal["batting", "bowling"], "Batting or bowling counterfactual"] = "batting",
     exclude_opposition: Annotated[str | None, "Opposition team to exclude"] = None,
     exclude_venue: Annotated[str | None, "Venue to exclude (partial match)"] = None,
     exclude_event: Annotated[str | None, "Event/series to exclude (partial match)"] = None,
@@ -160,11 +158,7 @@ def get_what_if(
     deltas: dict[str, Any] = {}
     if original and modified:
         for key in original:
-            if (
-                isinstance(original[key], (int, float))
-                and original[key] is not None
-                and modified.get(key) is not None
-            ):
+            if isinstance(original[key], (int, float)) and original[key] is not None and modified.get(key) is not None:
                 deltas[key] = round(modified[key] - original[key], 2)
 
     return {
@@ -183,9 +177,7 @@ def get_what_if(
 
 @analysis_tools.tool()
 def get_emerging_players(
-    perspective: Annotated[
-        Literal["batting", "bowling"], "Batting or bowling improvement"
-    ] = "batting",
+    perspective: Annotated[Literal["batting", "bowling"], "Batting or bowling improvement"] = "batting",
     recent_months: Annotated[int, "Recent window size in months (e.g. 24 for 2 years)"] = 24,
     improvement_threshold: Annotated[float, "Minimum % improvement to qualify"] = 20.0,
     match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
@@ -301,12 +293,8 @@ def get_emerging_players(
 
 @analysis_tools.tool()
 def get_discipline_stats(
-    perspective: Annotated[
-        Literal["batting", "bowling"], "Batting or bowling discipline"
-    ] = "batting",
-    phase: Annotated[
-        Literal["powerplay", "middle", "death"] | None, "Match phase to analyse"
-    ] = None,
+    perspective: Annotated[Literal["batting", "bowling"], "Batting or bowling discipline"] = "batting",
+    phase: Annotated[Literal["powerplay", "middle", "death"] | None, "Match phase to analyse"] = None,
     player_name: Annotated[str | None, "Filter to a specific player"] = None,
     match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
     gender: Annotated[str | None, "Filter: male or female"] = None,

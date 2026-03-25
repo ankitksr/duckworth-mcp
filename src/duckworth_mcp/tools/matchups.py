@@ -20,9 +20,7 @@ matchup_tools = FastMCP("matchup-tools")
 def get_matchup(
     batter_name: Annotated[str | None, "Batter name (partial ILIKE match)"] = None,
     bowler_name: Annotated[str | None, "Bowler name (partial ILIKE match)"] = None,
-    perspective: Annotated[
-        Literal["batter", "bowler"], "View from batter or bowler side"
-    ] = "batter",
+    perspective: Annotated[Literal["batter", "bowler"], "View from batter or bowler side"] = "batter",
     min_balls: Annotated[int, "Minimum balls faced to qualify"] = 6,
     match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
     gender: Annotated[str | None, "Filter: male or female"] = None,

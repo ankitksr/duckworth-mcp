@@ -38,9 +38,7 @@ def _knockout_stage_clause(
 
 @knockout_tools.tool()
 def get_knockout_stats(
-    stat_type: Annotated[
-        Literal["batting", "bowling"], "Whether to show batting or bowling stats"
-    ] = "batting",
+    stat_type: Annotated[Literal["batting", "bowling"], "Whether to show batting or bowling stats"] = "batting",
     player_id: Annotated[str | None, "Filter: specific player ID"] = None,
     team: Annotated[str | None, "Filter: team"] = None,
     match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,

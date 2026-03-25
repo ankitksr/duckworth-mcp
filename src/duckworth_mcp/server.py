@@ -9,8 +9,8 @@ from duckworth_mcp.tools.bowling import bowling_tools
 from duckworth_mcp.tools.chases import chase_tools
 from duckworth_mcp.tools.drs import drs_tools
 from duckworth_mcp.tools.extras import extras_tools
-from duckworth_mcp.tools.knockouts import knockout_tools
 from duckworth_mcp.tools.fielding import fielding_tools
+from duckworth_mcp.tools.knockouts import knockout_tools
 from duckworth_mcp.tools.matches import match_tools
 from duckworth_mcp.tools.matchups import matchup_tools
 from duckworth_mcp.tools.milestones import milestone_tools

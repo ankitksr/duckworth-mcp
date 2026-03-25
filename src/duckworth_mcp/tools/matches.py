@@ -273,15 +273,19 @@ def get_super_over_results(
     )
 
     # Summary stats.
-    total_super_overs = len(rows) if len(rows) < limit else query_one(
-        f"""
+    total_super_overs = (
+        len(rows)
+        if len(rows) < limit
+        else query_one(
+            f"""
         SELECT COUNT(DISTINCT i.match_id) AS total
         FROM innings i
         JOIN matches m ON m.id = i.match_id
         WHERE i.super_over = true
         {f.and_clause}
         """,
-        f.params,
+            f.params,
+        )
     )
 
     if isinstance(total_super_overs, dict):
@@ -296,9 +300,7 @@ def get_super_over_results(
             if row["so_batting_first_team"] == row["outcome_winner"]:
                 bat_first_wins += 1
 
-    bat_first_win_pct = (
-        round(bat_first_wins / bat_first_total * 100, 1) if bat_first_total else None
-    )
+    bat_first_win_pct = round(bat_first_wins / bat_first_total * 100, 1) if bat_first_total else None
 
     return {
         "total_super_overs": total_super_overs,

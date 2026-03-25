@@ -100,7 +100,9 @@ def get_toss_analysis(
     event_name: Annotated[str | None, "Filter: tournament/series name (partial)"] = None,
     date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
     date_to: Annotated[str | None, "Filter: end date (ISO 8601)"] = None,
-    group_by: Annotated[Literal["venue", "team"] | None, "Group results by 'venue', 'team', or None for overall"] = None,
+    group_by: Annotated[
+        Literal["venue", "team"] | None, "Group results by 'venue', 'team', or None for overall"
+    ] = None,
 ) -> list[dict]:
     """How does the toss affect match results? What is the bat-first vs chase win percentage?"""
     f = MatchFilters(

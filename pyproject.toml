@@ -22,13 +22,6 @@ dependencies = [
     "pydantic>=2.10",
 ]
 
-[project.optional-dependencies]
-dev = [
-    "ruff>=0.9",
-    "pytest>=8.3",
-    "pytest-asyncio>=0.25",
-]
-
 [project.scripts]
 duckworth-mcp = "duckworth_mcp.__main__:main"
 
@@ -46,10 +39,10 @@ packages = ["src/duckworth_mcp"]
 
 [tool.ruff]
 target-version = "py313"
-line-length = 100
+line-length = 120
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "UP", "B", "SIM", "TCH"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "TCH"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/duckworth_mcp/tools/*.py" = ["E501"]    # SQL strings naturally exceed line length
@@ -57,5 +50,7 @@ select = ["E", "F", "I", "N", "UP", "B", "SIM", "TCH"]
 
 [dependency-groups]
 dev = [
-    "ruff>=0.15.5",
+    "ruff>=0.9",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
 ]

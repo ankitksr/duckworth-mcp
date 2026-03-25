@@ -39,9 +39,7 @@ PHASE_RANGES: dict[str, dict[str, tuple[int, int]]] = {
 }
 
 
-def _phase_clause(
-    phase: str, match_type_alias: str = "m.match_type", over_alias: str = "d.over_number"
-) -> str:
+def _phase_clause(phase: str, match_type_alias: str = "m.match_type", over_alias: str = "d.over_number") -> str:
     """Build a CASE-based boolean clause for phase filtering across match types."""
     parts: list[str] = []
     ranges = PHASE_RANGES.get(phase, {})
@@ -56,9 +54,7 @@ def _phase_clause(
 def get_phase_stats(
     phase: Annotated[Literal["powerplay", "middle", "death"], "Match phase"],
     perspective: Annotated[Literal["batting", "bowling"], "Batting or bowling stats"] = "batting",
-    player_name: Annotated[
-        str | None, "Player name (partial ILIKE match). None for leaderboard."
-    ] = None,
+    player_name: Annotated[str | None, "Player name (partial ILIKE match). None for leaderboard."] = None,
     match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
     gender: Annotated[str | None, "Filter: male or female"] = None,
     team: Annotated[str | None, "Filter: team"] = None,

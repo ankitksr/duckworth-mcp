@@ -57,9 +57,7 @@ def _resolve_player_id(player_name: str) -> dict[str, Any] | None:
 def get_match_milestones(
     match_id: Annotated[str | None, "Filter to milestones from a specific match"] = None,
     player_name: Annotated[str | None, "Filter to milestones by a specific player"] = None,
-    milestone_type: Annotated[
-        str | None, "Filter by milestone type (e.g. century, fifty, five_wicket_haul)"
-    ] = None,
+    milestone_type: Annotated[str | None, "Filter by milestone type (e.g. century, fifty, five_wicket_haul)"] = None,
     match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
     gender: Annotated[str | None, "Filter: male or female"] = None,
     team: Annotated[str | None, "Filter: team"] = None,

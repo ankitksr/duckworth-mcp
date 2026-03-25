@@ -148,9 +148,7 @@ def get_partnerships(
 @partnership_tools.tool()
 def get_partnership_records(
     record_type: Annotated[
-        Literal[
-            "highest_by_wicket", "highest_overall", "most_century_stands", "most_prolific_pair"
-        ],
+        Literal["highest_by_wicket", "highest_overall", "most_century_stands", "most_prolific_pair"],
         "Type of partnership record",
     ],
     match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
