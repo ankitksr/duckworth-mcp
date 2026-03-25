@@ -150,13 +150,13 @@ See [`src/duckworth_mcp/ingest/schema.sql`](src/duckworth_mcp/ingest/schema.sql)
 |------|-------------|
 | `get_matchup` | Batter vs bowler head-to-head, one-vs-all, or leaderboards |
 | `get_style_matchup` | Performance vs pace/spin or vs left/right-handers (requires enrichment) |
+| `get_pace_vs_spin` | Batter's record broken down by pace vs spin bowling |
 
 ### Phases and situations
 | Tool | Description |
 |------|-------------|
 | `get_phase_stats` | Powerplay / middle / death overs performance |
 | `get_situational_stats` | Chasing, setting, or pressure situation performance |
-| `get_discipline_stats` | Dot ball %, boundary %, wide rate, extras rate |
 
 ### Partnerships
 | Tool | Description |
@@ -191,12 +191,38 @@ See [`src/duckworth_mcp/ingest/schema.sql`](src/duckworth_mcp/ingest/schema.sql)
 |------|-------------|
 | `get_drs_stats` | Review usage, success rates, overturned/umpire's call counts |
 | `get_drs_records` | DRS leaderboards by team |
+| `get_umpire_accuracy` | Umpire decision accuracy rates based on DRS outcomes |
 
 ### Analysis
 | Tool | Description |
 |------|-------------|
 | `get_what_if` | Counterfactual: recalculate stats excluding opponents/venues/events |
 | `get_emerging_players` | Players whose recent stats outperform career baseline |
+| `get_discipline_stats` | Dot ball %, boundary %, wide rate, extras rate |
+| `get_milestone_tracker` | Players closest to major career milestones |
+| `get_declaration_patterns` | Test match declaration analysis: when, at what score, outcomes |
+
+### Chases
+| Tool | Description |
+|------|-------------|
+| `get_chase_analysis` | Team chase records: win %, average targets, highest successful chases |
+| `get_chase_heroes` | Individual batting records in successful run chases |
+
+### Knockouts
+| Tool | Description |
+|------|-------------|
+| `get_knockout_stats` | Tournament knockout stage statistics (finals, semis, qualifiers) |
+| `get_team_knockout_record` | Team win/loss record in knockout matches |
+
+### Extras
+| Tool | Description |
+|------|-------------|
+| `get_extras_analysis` | Extras breakdown (wides, no-balls, byes, leg-byes) by team/season |
+
+### Player of the Match
+| Tool | Description |
+|------|-------------|
+| `get_potm_leaderboard` | Player of the Match award leaderboards |
 
 ### Escape hatch
 | Tool | Description |
@@ -246,15 +272,19 @@ src/duckworth_mcp/
     fielding.py        get_fielding_stats
     teams.py           head_to_head, toss_analysis, team_form
     venues.py          get_venue_stats
-    matchups.py        get_matchup, get_style_matchup
+    matchups.py        get_matchup, get_style_matchup, get_pace_vs_spin
     phases.py          phase_stats, situational_stats
     partnerships.py    partnerships, partnership_records
     milestones.py      match_milestones, milestone_timeline
     series.py          search, detail, comparison, records
     tournaments.py     get_tournament_summary
-    drs.py             drs_stats, drs_records
-    analysis.py        what_if, emerging_players, discipline, milestone_tracker
+    drs.py             drs_stats, drs_records, umpire_accuracy
+    analysis.py        what_if, emerging_players, discipline, milestone_tracker, declarations
     progression.py     innings_progression
+    chases.py          chase_analysis, chase_heroes
+    knockouts.py       knockout_stats, team_knockout_record
+    extras.py          extras_analysis
+    potm.py            potm_leaderboard
     playing_xi.py      get_playing_xi
     officials.py       get_match_officials
     run_query.py       ad-hoc SQL

@@ -54,10 +54,13 @@ def _resolve_player_id(player_name: str) -> dict[str, Any] | None:
     return rows[0] if rows else None
 
 
+# Phase boundaries: (start_inclusive, end_exclusive) on 0-indexed over_number.
+# Must stay in sync with PHASE_RANGES in phases.py (which uses BETWEEN, so inclusive).
+# T20-only defaults here; phases.py handles per-format ranges.
 _PHASE_OVERS: dict[str, tuple[int, int]] = {
     "powerplay": (0, 6),
-    "middle": (6, 16),
-    "death": (16, 50),
+    "middle": (6, 15),
+    "death": (15, 20),
 }
 
 

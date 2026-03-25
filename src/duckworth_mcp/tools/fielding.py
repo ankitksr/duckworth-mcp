@@ -91,6 +91,6 @@ def get_fielding_stats(
         msg = "No fielding data found"
         if player_name:
             msg += f" for '{player_name}'"
-        return {"error": msg}
+        return {"info": msg}
 
     return {"fielding_stats": rows}

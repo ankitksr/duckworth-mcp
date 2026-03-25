@@ -83,7 +83,7 @@ def search_players(
         [f"%{query_str}%", limit],
     )
     if not rows:
-        return [{"error": f"No players found matching '{query_str}'"}]
+        return [{"info": f"No players found matching '{query_str}'"}]
     return rows
 
 
