@@ -9,7 +9,7 @@ Ask questions in plain English and get answers from 4.5 million deliveries acros
 - **9,063 matches** (Tests, ODIs, T20Is) for men's and women's cricket (Dec 2001 – Mar 2026)
 - **4.5M ball-by-ball deliveries** parsed from [Cricsheet](https://cricsheet.org) JSON archives
 - **17,793 players** with optional metadata enrichment (batting hand, bowling style, playing role)
-- **37 tools** across batting, bowling, fielding, matchups, phases, partnerships, DRS, tournaments, series, venues, and more
+- **46 tools** across batting, bowling, fielding, matchups, phases, partnerships, DRS, tournaments, series, chases, venues, and more
 - An `run_query` escape hatch for ad-hoc SQL when the structured tools don't cover your question
 
 ## Quick start
@@ -81,7 +81,7 @@ All match data comes from [Cricsheet](https://cricsheet.org), which provides fre
 - `tests_male`, `odis_male`, `t20s_male`
 - `tests_female`, `odis_female`, `t20s_female`
 
-Coverage begins around Dec 2001 for Tests, Jun 2002 for ODIs, and Feb 2005 for T20Is. Domestic T20 leagues (IPL, BBL, The Hundred, etc.) are included in the T20 archives.
+Coverage begins around Dec 2001 for Tests, Jun 2002 for ODIs, and Feb 2005 for T20Is. IPL matches are also ingested separately. Other domestic leagues (BBL, The Hundred, etc.) are available from Cricsheet but not yet included.
 
 The player registry (`people.csv`) is also downloaded from Cricsheet, providing player IDs and cross-references to ESPNcricinfo and Cricbuzz.
 
@@ -103,13 +103,13 @@ This enables the `get_style_matchup` tool — e.g., "How does Kohli bat against 
 
 ## Database schema
 
-Star schema with 15 tables:
+Star schema with 14 tables:
 
 **Dimension tables:** `players`, `venues`
 
 **Core fact tables:** `matches`, `innings`, `deliveries`
 
-**Derived tables:** `series`, `batting_scorecard`, `bowling_scorecard`, `partnerships`, `fall_of_wickets`, `milestones`, `eras`, `drs_reviews`, `playing_xi`, `match_officials`
+**Derived tables:** `series`, `batting_scorecard`, `bowling_scorecard`, `partnerships`, `fall_of_wickets`, `milestones`, `drs_reviews`, `playing_xi`, `match_officials`
 
 See [`src/duckworth_mcp/ingest/schema.sql`](src/duckworth_mcp/ingest/schema.sql) for the full DDL and [`src/duckworth_mcp/ingest/indexes.sql`](src/duckworth_mcp/ingest/indexes.sql) for analytical indexes.
 
@@ -192,15 +192,6 @@ See [`src/duckworth_mcp/ingest/schema.sql`](src/duckworth_mcp/ingest/schema.sql)
 | `get_drs_stats` | Review usage, success rates, overturned/umpire's call counts |
 | `get_drs_records` | DRS leaderboards by team |
 
-### Eras
-| Tool | Description |
-|------|-------------|
-| `get_eras` | List captaincy/coaching eras for a team |
-| `get_era_stats` | Win/loss record and top performers during an era |
-| `get_era_comparison` | Side-by-side comparison of two captains/coaches |
-
-> **Note:** The `eras` table is currently empty. Cricsheet does not provide captaincy/coaching era data, so these 3 tools will not return results until the table is populated from an external source. See [Known limitations](#known-limitations).
-
 ### Analysis
 | Tool | Description |
 |------|-------------|
@@ -226,15 +217,13 @@ Most tools accept these optional filters to narrow results:
 
 ## Known limitations
 
-1. **Empty `eras` table** — Cricsheet does not include captaincy or coaching era information. The `get_eras`, `get_era_stats`, and `get_era_comparison` tools exist but return no results. Populating this table requires an external data source or manual curation.
+1. **Player enrichment coverage** — The cricketdata CSV covers ~16K of ~18K players (80%). Enrichment rates vary: batting hand (80%), bowling style (67%), playing role (27%). Players from associate nations and domestic leagues are less likely to have metadata.
 
-2. **Player enrichment coverage** — The cricketdata CSV covers ~16K of ~18K players (80%). Enrichment rates vary: batting hand (80%), bowling style (67%), playing role (27%). Players from associate nations and domestic leagues are less likely to have metadata.
+2. **No live data** — All data is historical, sourced from Cricsheet file downloads. Use `update` to pull recently completed matches.
 
-3. **No live data** — All data is historical, sourced from Cricsheet file downloads. Use `update` to pull recently completed matches.
+3. **DuckDB single-writer** — DuckDB allows only one write connection at a time. The MCP server must be stopped before running `ingest`, `update`, or `enrich`.
 
-4. **DuckDB single-writer** — DuckDB allows only one write connection at a time. The MCP server must be stopped before running `ingest`, `update`, or `enrich`.
-
-5. **Captain/keeper flags** — The `playing_xi` table includes `is_captain` and `is_keeper` columns, but Cricsheet JSON v2 does not annotate these. They remain `FALSE` for all entries.
+4. **Captain/keeper flags** — The `playing_xi` table includes `is_captain` and `is_keeper` columns, but Cricsheet JSON v2 does not annotate these. They remain `FALSE` for all entries.
 
 ## Architecture
 
@@ -247,7 +236,7 @@ src/duckworth_mcp/
     download.py        HTTP downloads from Cricsheet + cricketdata
     parser.py          JSON → flat dict parser for all match entities
     loader.py          Bulk CSV loader, series derivation, enrichment
-    schema.sql         Full DDL (15 tables)
+    schema.sql         Full DDL (14 tables)
     indexes.sql        Analytical indexes (created after bulk load)
   tools/
     players.py         search_players, get_player_stats, comparison, seasons
@@ -263,7 +252,6 @@ src/duckworth_mcp/
     milestones.py      match_milestones, milestone_timeline
     series.py          search, detail, comparison, records
     tournaments.py     get_tournament_summary
-    eras.py            eras, era_stats, era_comparison
     drs.py             drs_stats, drs_records
     analysis.py        what_if, emerging_players, discipline, milestone_tracker
     progression.py     innings_progression

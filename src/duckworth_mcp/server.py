@@ -10,7 +10,6 @@ from duckworth_mcp.tools.chases import chase_tools
 from duckworth_mcp.tools.drs import drs_tools
 from duckworth_mcp.tools.extras import extras_tools
 from duckworth_mcp.tools.knockouts import knockout_tools
-from duckworth_mcp.tools.eras import era_tools
 from duckworth_mcp.tools.fielding import fielding_tools
 from duckworth_mcp.tools.matches import match_tools
 from duckworth_mcp.tools.matchups import matchup_tools
@@ -32,10 +31,9 @@ mcp = FastMCP(
     name="duckworth-mcp",
     instructions=(
         "Cricket analytics MCP server powered by DuckDB with comprehensive ball-by-ball "
-        "data from Cricsheet. Covers 21,000+ international and domestic cricket matches "
-        "across Tests, ODIs, T20Is, IPL, BBL, The Hundred, and other T20 leagues. "
-        "Query cricket batting, bowling, fielding, and partnership statistics. "
-        "Use search_players to find player IDs before querying cricket stats. "
+        "data from Cricsheet. Covers 9,000+ international matches (Tests, ODIs, T20Is) "
+        "and the IPL. Query batting, bowling, fielding, and partnership statistics. "
+        "Use search_players to find player IDs before querying stats. "
         "Most tools accept common filters: match_type, gender, team, opposition, "
         "venue, city, season, event_name, date_from, date_to."
     ),
@@ -58,7 +56,6 @@ mcp.mount(progression_tools)
 mcp.mount(series_tools)
 mcp.mount(partnership_tools)
 mcp.mount(milestone_tools)
-mcp.mount(era_tools)
 mcp.mount(drs_tools)
 mcp.mount(playing_xi_tools)
 mcp.mount(officials_tools)

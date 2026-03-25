@@ -59,14 +59,6 @@ PLAYER_META_CSV_URL = (
 )
 
 
-def _extract_dir_name(zip_name: str) -> str:
-    """Derive the extraction directory name from a zip filename.
-
-    'tests_male_json.zip' -> 'tests_male'
-    """
-    return zip_name.removesuffix("_json.zip")
-
-
 def _download_file(
     client: httpx.Client,
     url: str,
@@ -129,7 +121,7 @@ def download_cricsheet(data_dir: Path) -> None:
         for zip_name in ZIP_FILES:
             url = f"{BASE_URL}/{zip_name}"
             zip_path = raw_dir / zip_name
-            extract_dir = raw_dir / _extract_dir_name(zip_name)
+            extract_dir = raw_dir / zip_name.removesuffix("_json.zip")
 
             downloaded = _download_file(client, url, zip_path)
 

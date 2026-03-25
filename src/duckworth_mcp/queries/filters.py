@@ -71,7 +71,7 @@ def build_match_filters(
     m = match_alias
 
     if f.match_type:
-        result.add(f"{m}.match_type = $1".replace("$1", "?"), f.match_type)
+        result.add(f"{m}.match_type = ?", f.match_type)
     if f.gender:
         result.add(f"{m}.gender = ?", f.gender)
     if f.team:

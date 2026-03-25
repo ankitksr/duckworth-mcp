@@ -34,8 +34,6 @@ CREATE INDEX IF NOT EXISTS idx_milestone_match ON milestones(match_id);
 CREATE INDEX IF NOT EXISTS idx_milestone_player ON milestones(player_id);
 CREATE INDEX IF NOT EXISTS idx_milestone_type ON milestones(milestone_type);
 
-CREATE INDEX IF NOT EXISTS idx_era_team ON eras(team);
-
 CREATE INDEX IF NOT EXISTS idx_drs_match ON drs_reviews(match_id);
 
 CREATE INDEX IF NOT EXISTS idx_xi_match ON playing_xi(match_id);

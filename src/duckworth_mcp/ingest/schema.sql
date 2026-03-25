@@ -199,18 +199,6 @@ CREATE TABLE IF NOT EXISTS milestones (
     career_count    INTEGER                -- Nth century in career
 );
 
-CREATE TABLE IF NOT EXISTS eras (
-    id              VARCHAR PRIMARY KEY,
-    team            VARCHAR NOT NULL,
-    era_type        VARCHAR NOT NULL,      -- captaincy, coaching
-    match_type      VARCHAR,               -- NULL = all formats
-    person_name     VARCHAR NOT NULL,
-    start_date      DATE,
-    end_date        DATE,
-    start_series_id VARCHAR REFERENCES series(id),
-    end_series_id   VARCHAR REFERENCES series(id)
-);
-
 CREATE TABLE IF NOT EXISTS drs_reviews (
     id              VARCHAR PRIMARY KEY,
     match_id        VARCHAR NOT NULL REFERENCES matches(id),

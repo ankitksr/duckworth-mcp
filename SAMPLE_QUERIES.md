@@ -97,51 +97,35 @@ Each query exercises multiple tools and requires Claude to synthesise results.
 
 ---
 
-## Captaincy and coaching eras
-
-21. List all India Test captains since 2000, then compare the win percentage,
-    average team score, and top performers under Ganguly, Dhoni, and Kohli.
-
-22. Compare Australia's coaching eras under Justin Langer vs Andrew McDonald
-    in Tests — win/loss record, average scores, and the top 3 batters and
-    bowlers in each era.
-
----
-
 ## DRS and tactical queries
 
-23. Which Test teams have the best DRS success rate since 2020? Who are the
+21. Which Test teams have the best DRS success rate since 2020? Who are the
     individual bowlers with the most successful reviews?
 
-24. Pull DRS stats for India in the 2023 ODI World Cup — total reviews,
+22. Pull DRS stats for India in the 2023 ODI World Cup — total reviews,
     overturn rate, and how many were lost to umpire's call.
 
 ---
 
 ## Multi-tool composite questions
 
-25. Build a complete profile of Pat Cummins as Test captain: his captaincy era
-    win/loss record, his own bowling stats during that period, the team's
-    average scores, and the top performers under him. Then compare his personal
-    bowling numbers under his captaincy vs under Tim Paine.
-
-26. For the 2024 T20 World Cup, pull the tournament summary, then for the top 3
+23. For the 2024 T20 World Cup, pull the tournament summary, then for the top 3
     batters and top 3 bowlers, show their career T20I stats, their phase-wise
     breakdowns, and their matchup against the opposition they scored most
     against in that tournament.
 
-27. Trace Rohit Sharma's ODI career: season-by-season stats, century timeline,
+24. Trace Rohit Sharma's ODI career: season-by-season stats, century timeline,
     what-if analysis excluding performances against weaker teams (Zimbabwe,
     Bangladesh), and a comparison with Virat Kohli over the same date range.
 
-28. Pick the top 5 wicket-takers in women's ODIs, then for each one: show
+25. Pick the top 5 wicket-takers in women's ODIs, then for each one: show
     their style matchup (vs left-hand vs right-hand batters), their best
     bowling in an innings, and their DRS usage stats if available.
 
-29. In the last 3 IPL seasons, who are the most improved bowlers by economy
+26. In the last 3 IPL seasons, who are the most improved bowlers by economy
     rate? For the top 3, pull their phase stats (powerplay, middle, death),
     matchup against the top 5 run-scorers, and discipline stats.
 
-30. Compare the 2023/24 Border-Gavaskar Trophy with the 2020/21 edition:
+27. Compare the 2023/24 Border-Gavaskar Trophy with the 2020/21 edition:
     series-level aggregates, venue stats for each ground used, top performers
     on each side, and the partnership records set in both series.
