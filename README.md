@@ -12,29 +12,66 @@ Ask questions in plain English and get answers from 4.5 million deliveries acros
 - **46 tools** across batting, bowling, fielding, matchups, phases, partnerships, DRS, tournaments, series, chases, venues, and more
 - An `run_query` escape hatch for ad-hoc SQL when the structured tools don't cover your question
 
-## Quick start
+---
 
-Requires Python 3.13+ and [uv](https://docs.astral.sh/uv/).
+## Get started
+
+### Prerequisites
+
+You need two things installed:
+
+1. **Python 3.13+** — check with `python3 --version`
+2. **uv** (Python package manager) — install with:
+
+   ```bash
+   # macOS / Linux
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+
+   # Windows (PowerShell)
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+   # or: brew install uv (macOS), winget install astral-sh.uv (Windows)
+   ```
+
+### Step 1: Clone and install
 
 ```bash
-# Clone and install
 git clone https://github.com/ankitksr/duckworth-mcp.git
 cd duckworth-mcp
 uv sync
-
-# Ingest Cricsheet data (~15 min first time, downloads ~200 MB of ZIPs)
-uv run duckworth-mcp ingest
-
-# Enrich player metadata (batting hand, bowling style — optional but recommended)
-uv run duckworth-mcp enrich
-
-# Start the MCP server (stdio transport, for Claude Desktop / VS Code)
-uv run duckworth-mcp serve
 ```
 
-### Claude Desktop configuration
+### Step 2: Ingest match data
 
-Add to your Claude Desktop `claude_desktop_config.json`:
+This downloads ~200 MB of Cricsheet archives and loads them into a local DuckDB database. Takes ~15 minutes the first time.
+
+```bash
+uv run duckworth-mcp ingest
+```
+
+### Step 3: Enrich player metadata (optional but recommended)
+
+Adds batting hand, bowling style, and playing role for ~80% of players. Enables matchup queries like "Kohli vs left-arm pace".
+
+```bash
+uv run duckworth-mcp enrich
+```
+
+### Step 4: Connect to Claude
+
+Pick the client you use:
+
+<details>
+<summary><strong>Claude Desktop (Mac / Windows app)</strong></summary>
+
+Open your config file:
+
+- **Mac:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+- **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+
+Or in Claude Desktop: **Settings > Developer > Edit Config**.
+
+Add this (replace `/path/to/duckworth-mcp` with your actual path):
 
 ```json
 {
@@ -47,13 +84,71 @@ Add to your Claude Desktop `claude_desktop_config.json`:
 }
 ```
 
-### HTTP transport
+**Quit and restart Claude Desktop** for the change to take effect. You should see a hammer icon indicating MCP tools are available.
+
+</details>
+
+<details>
+<summary><strong>Claude Code (CLI / VS Code / JetBrains)</strong></summary>
+
+```bash
+claude mcp add duckworth-mcp -- uv run --directory /path/to/duckworth-mcp duckworth-mcp serve
+```
+
+Or add it interactively with `/mcp` inside Claude Code.
+
+</details>
+
+<details>
+<summary><strong>HTTP transport (other MCP clients)</strong></summary>
 
 ```bash
 uv run duckworth-mcp serve --transport http --host 0.0.0.0 --port 8000
 ```
 
-## CLI commands
+</details>
+
+### Step 5: Verify it works
+
+Ask Claude any of these:
+
+> "How many matches are in the database?"
+
+> "Who has the most Test centuries?"
+
+> "Compare Kohli and Root's batting averages in Tests since 2020"
+
+If you get stats back, you're all set.
+
+---
+
+## What you can ask
+
+Start simple, then go deep:
+
+**Basics**
+- "Who scored the most runs in the 2023 World Cup?"
+- "Show me India's Test record against Australia"
+- "What's Jasprit Bumrah's T20I bowling average?"
+
+**Comparisons**
+- "Compare Kohli and Williamson's ODI career stats"
+- "How does Babar Azam bat against pace vs spin in T20Is?"
+
+**Deep analysis**
+- "Top 5 death-over batters by strike rate in T20Is while chasing"
+- "What would Kohli's ODI average be without innings against Sri Lanka?"
+- "Which active players are closest to 10,000 Test runs?"
+
+**Tournaments and series**
+- "Compare the 2023 and 2019 ODI World Cups — average scores, run rates, biggest wins"
+- "IPL 2024 standings with top bowlers by economy"
+
+See [SAMPLE_QUERIES.md](SAMPLE_QUERIES.md) for 27 more complex multi-tool prompts.
+
+---
+
+## CLI reference
 
 | Command   | Description |
 |-----------|-------------|
@@ -72,48 +167,11 @@ uv run duckworth-mcp serve --transport http --host 0.0.0.0 --port 8000
 --csv PATH                     Path to player_meta.csv for enrichment (downloads if omitted)
 ```
 
-## Data sources
-
-### Cricsheet (primary)
-
-All match data comes from [Cricsheet](https://cricsheet.org), which provides free ball-by-ball data in JSON format. Six ZIP archives are downloaded:
-
-- `tests_male`, `odis_male`, `t20s_male`
-- `tests_female`, `odis_female`, `t20s_female`
-
-Coverage begins around Dec 2001 for Tests, Jun 2002 for ODIs, and Feb 2005 for T20Is. IPL matches are also ingested separately. Other domestic leagues (BBL, The Hundred, etc.) are available from Cricsheet but not yet included.
-
-The player registry (`people.csv`) is also downloaded from Cricsheet, providing player IDs and cross-references to ESPNcricinfo and Cricbuzz.
-
-### cricketdata R package (enrichment)
-
-Cricsheet data does not include player attributes like batting hand or bowling style. The `enrich` command downloads `player_meta.csv` (sourced from the [cricketdata](https://github.com/ropenscilabs/cricketdata) R package, ~16K players) and updates the players table with:
-
-| Column | Example values |
-|--------|---------------|
-| `batting_hand` | Right hand Bat, Left hand Bat |
-| `bowling_style` | Right arm Fast, Slow Left arm Orthodox, Legbreak Googly |
-| `bowling_style_broad` | Pace, Spin (derived) |
-| `bowling_style_arm` | Right-arm Pace, Left-arm Spin, etc. (derived) |
-| `playing_role` | Top order Batter, Bowler, Allrounder, Wicketkeeper Batter |
-
-This enables the `get_style_matchup` tool — e.g., "How does Kohli bat against left-arm pace?" or "Bumrah's record against left-handers".
-
-> **Note:** The MCP server must not be running when you enrich (DuckDB allows only one write connection). Stop the server first, run `enrich`, then restart.
-
-## Database schema
-
-Star schema with 14 tables:
-
-**Dimension tables:** `players`, `venues`
-
-**Core fact tables:** `matches`, `innings`, `deliveries`
-
-**Derived tables:** `series`, `batting_scorecard`, `bowling_scorecard`, `partnerships`, `fall_of_wickets`, `milestones`, `drs_reviews`, `playing_xi`, `match_officials`
-
-See [`src/duckworth_mcp/ingest/schema.sql`](src/duckworth_mcp/ingest/schema.sql) for the full DDL and [`src/duckworth_mcp/ingest/indexes.sql`](src/duckworth_mcp/ingest/indexes.sql) for analytical indexes.
+---
 
 ## Tools
+
+46 tools organized by category. Most accept common filters: `match_type`, `gender`, `team`, `opposition`, `venue`, `city`, `season`, `event_name`, `date_from`, `date_to`.
 
 ### Player stats
 | Tool | Description |
@@ -128,7 +186,7 @@ See [`src/duckworth_mcp/ingest/schema.sql`](src/duckworth_mcp/ingest/schema.sql)
 |------|-------------|
 | `search_matches` | Find matches by team, venue, date, format |
 | `get_match_scorecard` | Full scorecard with batting, bowling, fall of wickets |
-| `get_playing_xi` | Playing XI for both teams with captain/keeper flags |
+| `get_playing_xi` | Playing XI for both teams |
 | `get_match_officials` | Umpires, TV umpires, match referee |
 
 ### Records and leaderboards
@@ -227,19 +285,53 @@ See [`src/duckworth_mcp/ingest/schema.sql`](src/duckworth_mcp/ingest/schema.sql)
 ### Escape hatch
 | Tool | Description |
 |------|-------------|
-| `run_query` | Ad-hoc read-only SQL (SELECT/WITH only, max 500 rows) |
+| `run_query` | Ad-hoc read-only SQL (SELECT/WITH only, max 500 rows, 30s timeout) |
 
-### Common filters
+---
 
-Most tools accept these optional filters to narrow results:
+## Data sources
 
-- `match_type` — Test, ODI, T20 (also IT20, ODM, MDM)
-- `gender` — male, female
-- `team` / `opposition` — team names
-- `venue` / `city` — venue or city (partial match)
-- `season` — e.g., "2023/24"
-- `event_name` — tournament/series name (partial match)
-- `date_from` / `date_to` — ISO 8601 date range
+### Cricsheet (primary)
+
+All match data comes from [Cricsheet](https://cricsheet.org), which provides free ball-by-ball data in JSON format. Seven ZIP archives are downloaded:
+
+- `tests_male`, `odis_male`, `t20s_male`
+- `tests_female`, `odis_female`, `t20s_female`
+- `ipl` (domestic)
+
+Coverage begins around Dec 2001 for Tests, Jun 2002 for ODIs, and Feb 2005 for T20Is. Other domestic leagues (BBL, The Hundred, etc.) are available from Cricsheet but not yet included.
+
+The player registry (`people.csv`) is also downloaded from Cricsheet, providing player IDs and cross-references to ESPNcricinfo and Cricbuzz.
+
+### cricketdata R package (enrichment)
+
+Cricsheet data does not include player attributes like batting hand or bowling style. The `enrich` command downloads `player_meta.csv` (sourced from the [cricketdata](https://github.com/ropenscilabs/cricketdata) R package, ~16K players) and updates the players table with:
+
+| Column | Example values |
+|--------|---------------|
+| `batting_hand` | Right hand Bat, Left hand Bat |
+| `bowling_style` | Right arm Fast, Slow Left arm Orthodox, Legbreak Googly |
+| `bowling_style_broad` | Pace, Spin (derived) |
+| `bowling_style_arm` | Right-arm Pace, Left-arm Spin, etc. (derived) |
+| `playing_role` | Top order Batter, Bowler, Allrounder, Wicketkeeper Batter |
+
+> **Note:** The MCP server must not be running when you enrich (DuckDB allows only one write connection). Stop the server first, run `enrich`, then restart.
+
+---
+
+## Database schema
+
+Star schema with 14 tables:
+
+**Dimension tables:** `players`, `venues`
+
+**Core fact tables:** `matches`, `innings`, `deliveries`
+
+**Derived tables:** `series`, `batting_scorecard`, `bowling_scorecard`, `partnerships`, `fall_of_wickets`, `milestones`, `drs_reviews`, `playing_xi`, `match_officials`
+
+See [`src/duckworth_mcp/ingest/schema.sql`](src/duckworth_mcp/ingest/schema.sql) for the full DDL and [`src/duckworth_mcp/ingest/indexes.sql`](src/duckworth_mcp/ingest/indexes.sql) for analytical indexes.
+
+---
 
 ## Known limitations
 
@@ -250,6 +342,30 @@ Most tools accept these optional filters to narrow results:
 3. **DuckDB single-writer** — DuckDB allows only one write connection at a time. The MCP server must be stopped before running `ingest`, `update`, or `enrich`.
 
 4. **Captain/keeper flags** — The `playing_xi` table includes `is_captain` and `is_keeper` columns, but Cricsheet JSON v2 does not annotate these. They remain `FALSE` for all entries.
+
+---
+
+## Troubleshooting
+
+**"Server won't start" / Claude can't see the tools**
+- Make sure you ran `uv run duckworth-mcp ingest` first — the server needs the database to exist.
+- Check the path in your config is absolute, not relative.
+- Restart Claude Desktop fully (quit, not just close the window).
+
+**"No data found" for queries**
+- Check the match type spelling: `Test`, `ODI`, `T20` (not `T20I` — Cricsheet uses `T20` for domestic and `IT20` for international T20s).
+- Use `search_players` first to verify the exact player name in the database.
+- Try broader filters (remove date range or specific event).
+
+**Ingestion failed or timed out**
+- The first run downloads ~200 MB. If your connection is slow, it may time out. Re-run `uv run duckworth-mcp ingest` — it resumes where it left off.
+- If DuckDB reports a lock error, make sure no other process (including the MCP server) is using the database.
+
+**"uv: command not found"**
+- Install uv: `curl -LsSf https://astral.sh/uv/install.sh | sh` (Mac/Linux) or `brew install uv`.
+- Restart your terminal after installing.
+
+---
 
 ## Architecture
 
@@ -288,6 +404,13 @@ src/duckworth_mcp/
     playing_xi.py      get_playing_xi
     officials.py       get_match_officials
     run_query.py       ad-hoc SQL
+tests/
+  conftest.py          Shared fixtures (in-memory DuckDB, test data)
+  test_schema.py       Schema and index creation
+  test_parser.py       Cricsheet JSON parser
+  test_filters.py      Match filter builder
+  test_tools.py        Tool smoke tests
+  test_run_query.py    SQL guardrails
 ```
 
 ## Development
