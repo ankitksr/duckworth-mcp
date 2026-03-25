@@ -52,22 +52,22 @@ def _phase_clause(
     return "(" + " OR ".join(parts) + ")"
 
 
-@phase_tools.tool
+@phase_tools.tool()
 def get_phase_stats(
     phase: Annotated[Literal["powerplay", "middle", "death"], "Match phase"],
     perspective: Annotated[Literal["batting", "bowling"], "Batting or bowling stats"] = "batting",
     player_name: Annotated[
         str | None, "Player name (partial ILIKE match). None for leaderboard."
     ] = None,
-    match_type: str | None = None,
-    gender: str | None = None,
-    team: str | None = None,
-    opposition: str | None = None,
-    season: str | None = None,
-    event_name: str | None = None,
-    date_from: str | None = None,
-    date_to: str | None = None,
-    limit: int = 20,
+    match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
+    gender: Annotated[str | None, "Filter: male or female"] = None,
+    team: Annotated[str | None, "Filter: team"] = None,
+    opposition: Annotated[str | None, "Filter: opponent team"] = None,
+    season: Annotated[str | None, "Filter: season string e.g. '2023/24'"] = None,
+    event_name: Annotated[str | None, "Filter: tournament/series name (partial)"] = None,
+    date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
+    date_to: Annotated[str | None, "Filter: end date (ISO 8601)"] = None,
+    limit: Annotated[int, "Maximum results to return"] = 20,
 ) -> list[dict]:
     """Who are the best powerplay batters? Who bowls best in the death overs?
     Phase stats for batting or bowling in powerplay, middle, or death overs."""
@@ -125,7 +125,7 @@ def get_phase_stats(
             ) AS boundary_pct
         FROM deliveries d
         JOIN matches m ON m.id = d.match_id
-        JOIN players p ON p.id = d.batter
+        JOIN players p ON p.name = d.batter
         WHERE {phase_filter}
         {filt.and_clause}
         {player_clause}
@@ -172,7 +172,7 @@ def get_phase_stats(
             ) AS dot_ball_pct
         FROM deliveries d
         JOIN matches m ON m.id = d.match_id
-        JOIN players p ON p.id = d.bowler
+        JOIN players p ON p.name = d.bowler
         WHERE {phase_filter}
         {filt.and_clause}
         {player_clause}
@@ -186,22 +186,22 @@ def get_phase_stats(
     rows = query(sql, params)
 
     if not rows:
-        return [{"message": f"No {phase} {perspective} data found for the given filters."}]
+        return [{"info": f"No {phase} {perspective} data found for the given filters."}]
 
     return rows
 
 
-@phase_tools.tool
+@phase_tools.tool()
 def get_situational_stats(
     situation: Annotated[Literal["chasing", "setting", "pressure"], "Match situation type"],
     player_name: Annotated[str, "Player name (partial ILIKE match)"],
     perspective: Annotated[Literal["batting", "bowling"], "Batting or bowling stats"] = "batting",
-    match_type: str | None = None,
-    gender: str | None = None,
-    season: str | None = None,
-    event_name: str | None = None,
-    date_from: str | None = None,
-    date_to: str | None = None,
+    match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
+    gender: Annotated[str | None, "Filter: male or female"] = None,
+    season: Annotated[str | None, "Filter: season string e.g. '2023/24'"] = None,
+    event_name: Annotated[str | None, "Filter: tournament/series name (partial)"] = None,
+    date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
+    date_to: Annotated[str | None, "Filter: end date (ISO 8601)"] = None,
 ) -> dict:
     """How does a player perform when chasing vs setting? Under pressure?
     Situational stats for chasing, setting a target, or pressure situations."""
@@ -272,7 +272,7 @@ def get_situational_stats(
         FROM deliveries d
         JOIN innings i ON i.id = d.innings_id
         JOIN matches m ON m.id = d.match_id
-        JOIN players p ON p.id = {player_col}
+        JOIN players p ON p.name = {player_col}
         WHERE p.name ILIKE ?
         {situation_clause}
         {filt.and_clause}
@@ -306,7 +306,7 @@ def get_situational_stats(
         FROM deliveries d
         JOIN innings i ON i.id = d.innings_id
         JOIN matches m ON m.id = d.match_id
-        JOIN players p ON p.id = {player_col}
+        JOIN players p ON p.name = {player_col}
         WHERE p.name ILIKE ?
         {situation_clause}
         {filt.and_clause}
@@ -320,7 +320,7 @@ def get_situational_stats(
         return {
             "player": player_name,
             "situation": situation,
-            "message": "No data found for these filters.",
+            "info": "No data found for these filters.",
         }
 
     return rows[0]

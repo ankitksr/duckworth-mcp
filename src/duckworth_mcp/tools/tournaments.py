@@ -100,18 +100,19 @@ def _get_top_bowlers(filt_and: str, params: list, limit: int = 10) -> list[dict]
         COUNT(DISTINCT bw.match_id) AS matches,
         COUNT(*) AS innings,
         SUM(bw.wickets) AS wickets,
-        ROUND(AVG(bw.economy), 2) AS economy,
+        ROUND(SUM(bw.runs_conceded)::DOUBLE / NULLIF(SUM(FLOOR(bw.overs) * 6 + ROUND((bw.overs % 1) * 10)) / 6.0, 0), 2) AS economy,
         ROUND(
             SUM(bw.runs_conceded)::DOUBLE
             / NULLIF(SUM(bw.wickets), 0),
             2
         ) AS average,
         ROUND(
-            SUM(bw.overs)::DOUBLE * 6
+            SUM(FLOOR(bw.overs) * 6 + ROUND((bw.overs % 1) * 10))::DOUBLE
             / NULLIF(SUM(bw.wickets), 0),
             1
         ) AS strike_rate_bowling,
-        MIN(bw.runs_conceded || '/' || bw.wickets) FILTER (WHERE bw.wickets >= 3) AS best_figures,
+        (FIRST(bw.wickets ORDER BY bw.wickets DESC, bw.runs_conceded ASC) || '/' ||
+         FIRST(bw.runs_conceded ORDER BY bw.wickets DESC, bw.runs_conceded ASC)) AS best_figures,
         COUNT(*) FILTER (WHERE bw.wickets >= 5) AS five_fers,
         COUNT(*) FILTER (WHERE bw.wickets >= 3) AS three_fers
     FROM bowling_scorecard bw
@@ -128,7 +129,7 @@ def _get_top_bowlers(filt_and: str, params: list, limit: int = 10) -> list[dict]
     return query(sql, [*params, limit])
 
 
-@tournament_tools.tool
+@tournament_tools.tool()
 def get_tournament_summary(
     event_name: Annotated[str, "Tournament / event name (partial ILIKE match)"],
     season: Annotated[str | None, "Season filter (e.g., '2023', '2023/24')"] = None,
@@ -136,8 +137,8 @@ def get_tournament_summary(
         Literal["standings", "top_batters", "top_bowlers", "summary"],
         "Which aspect to return",
     ] = "summary",
-    match_type: str | None = None,
-    gender: str | None = None,
+    match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
+    gender: Annotated[str | None, "Filter: male or female"] = None,
 ) -> dict:
     """What are the standings in a tournament? Who are the top scorers and wicket-takers?
     Tournament overview with team standings, batting and bowling leaderboards."""
@@ -179,7 +180,7 @@ def get_tournament_summary(
         result["last_match"] = str(meta[0]["last_match"]) if meta[0]["last_match"] else None
 
     if result.get("total_matches", 0) == 0:
-        result["message"] = (
+        result["info"] = (
             "No matches found for this tournament. Try a broader event_name or different season."
         )
 

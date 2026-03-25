@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 
 from duckworth_mcp.db import query, query_one
 from duckworth_mcp.queries.filters import MatchFilters, build_match_filters

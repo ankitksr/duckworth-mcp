@@ -16,7 +16,7 @@ from duckworth_mcp.queries.filters import MatchFilters, build_match_filters
 matchup_tools = FastMCP("matchup-tools")
 
 
-@matchup_tools.tool
+@matchup_tools.tool()
 def get_matchup(
     batter_name: Annotated[str | None, "Batter name (partial ILIKE match)"] = None,
     bowler_name: Annotated[str | None, "Bowler name (partial ILIKE match)"] = None,
@@ -24,13 +24,13 @@ def get_matchup(
         Literal["batter", "bowler"], "View from batter or bowler side"
     ] = "batter",
     min_balls: Annotated[int, "Minimum balls faced to qualify"] = 6,
-    match_type: str | None = None,
-    gender: str | None = None,
-    season: str | None = None,
-    event_name: str | None = None,
-    date_from: str | None = None,
-    date_to: str | None = None,
-    limit: int = 20,
+    match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
+    gender: Annotated[str | None, "Filter: male or female"] = None,
+    season: Annotated[str | None, "Filter: season string e.g. '2023/24'"] = None,
+    event_name: Annotated[str | None, "Filter: tournament/series name (partial)"] = None,
+    date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
+    date_to: Annotated[str | None, "Filter: end date (ISO 8601)"] = None,
+    limit: Annotated[int, "Maximum results to return"] = 20,
 ) -> list[dict]:
     """How does a batter perform against a specific bowler? Who are a batter's toughest bowlers?
     Who does a bowler dominate? Three modes: specific matchup, one-vs-all, or leaderboard."""
@@ -44,7 +44,7 @@ def get_matchup(
     )
     filt = build_match_filters(f)
 
-    # Build player filters
+    # Build player filters (inside CTE where pb/pw aliases exist)
     player_clauses: list[str] = []
     player_params: list[str] = []
 
@@ -59,26 +59,27 @@ def get_matchup(
     if player_clauses:
         player_where = "AND " + " AND ".join(player_clauses)
 
-    # Group by the "other" dimension or both
+    # Group by the "other" dimension or both (use CTE column names)
     if batter_name and bowler_name or batter_name or bowler_name:
-        group_cols = "pb.name, pw.name"
-        select_cols = "pb.name AS batter, pw.name AS bowler"
+        group_cols = "batter, bowler"
+        select_cols = "batter, bowler"
     else:
         # Leaderboard mode: aggregate by batter or bowler
         if perspective == "batter":
-            group_cols = "pb.name"
-            select_cols = "pb.name AS batter, 'all' AS bowler"
+            group_cols = "batter"
+            select_cols = "batter, 'all' AS bowler"
         else:
-            group_cols = "pw.name"
-            select_cols = "'all' AS batter, pw.name AS bowler"
+            group_cols = "bowler"
+            select_cols = "'all' AS batter, bowler"
 
     order_col = "strike_rate DESC" if perspective == "batter" else "average ASC"
 
     sql = f"""
     WITH matchup_data AS (
         SELECT
-            d.batter,
-            d.bowler,
+            pb.name AS batter,
+            pw.name AS bowler,
+            d.batter AS batter_id,
             d.runs_batter,
             d.runs_total,
             d.wicket_kind,
@@ -86,8 +87,8 @@ def get_matchup(
             d.extras_type
         FROM deliveries d
         JOIN matches m ON m.id = d.match_id
-        JOIN players pb ON pb.id = d.batter
-        JOIN players pw ON pw.id = d.bowler
+        JOIN players pb ON pb.name = d.batter
+        JOIN players pw ON pw.name = d.bowler
         WHERE 1=1
         {filt.and_clause}
         {player_where}
@@ -96,10 +97,10 @@ def get_matchup(
         {select_cols},
         COUNT(*) FILTER (WHERE extras_type IS NULL OR extras_type NOT IN ('wides')) AS balls,
         SUM(runs_batter) AS runs,
-        COUNT(*) FILTER (WHERE wicket_player_out = batter AND wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')) AS dismissals,
+        COUNT(*) FILTER (WHERE wicket_player_out = batter_id AND wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')) AS dismissals,
         ROUND(
             SUM(runs_batter)::DOUBLE
-            / NULLIF(COUNT(*) FILTER (WHERE wicket_player_out = batter AND wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')), 0),
+            / NULLIF(COUNT(*) FILTER (WHERE wicket_player_out = batter_id AND wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')), 0),
             2
         ) AS average,
         ROUND(
@@ -127,24 +128,24 @@ def get_matchup(
     rows = query(sql, params)
 
     if not rows:
-        return [{"message": "No matchup data found. Try broader filters or lower min_balls."}]
+        return [{"info": "No matchup data found. Try broader filters or lower min_balls."}]
 
     return rows
 
 
-@matchup_tools.tool
+@matchup_tools.tool()
 def get_style_matchup(
     player_name: Annotated[str, "Player name (partial ILIKE match)"],
     perspective: Annotated[
         Literal["batting", "bowling"],
         "Batting = group by bowler style; Bowling = group by batter hand",
     ] = "batting",
-    match_type: str | None = None,
-    gender: str | None = None,
-    season: str | None = None,
-    event_name: str | None = None,
-    date_from: str | None = None,
-    date_to: str | None = None,
+    match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
+    gender: Annotated[str | None, "Filter: male or female"] = None,
+    season: Annotated[str | None, "Filter: season string e.g. '2023/24'"] = None,
+    event_name: Annotated[str | None, "Filter: tournament/series name (partial)"] = None,
+    date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
+    date_to: Annotated[str | None, "Filter: end date (ISO 8601)"] = None,
 ) -> list[dict]:
     """How does a batter perform against pace vs spin? Left-arm vs right-arm?
     How does a bowler perform against left-handers vs right-handers?"""
@@ -194,8 +195,8 @@ def get_style_matchup(
             ) AS boundary_pct
         FROM deliveries d
         JOIN matches m ON m.id = d.match_id
-        JOIN players pb ON pb.id = d.batter
-        JOIN players pw ON pw.id = d.bowler
+        JOIN players pb ON pb.name = d.batter
+        JOIN players pw ON pw.name = d.bowler
         WHERE pb.name ILIKE ?
         {filt.and_clause}
         GROUP BY pw.bowling_style
@@ -236,8 +237,8 @@ def get_style_matchup(
             ) AS balls_per_wicket
         FROM deliveries d
         JOIN matches m ON m.id = d.match_id
-        JOIN players pb ON pb.id = d.batter
-        JOIN players pw ON pw.id = d.bowler
+        JOIN players pb ON pb.name = d.batter
+        JOIN players pw ON pw.name = d.bowler
         WHERE pw.name ILIKE ?
         {filt.and_clause}
         GROUP BY pb.batting_hand
@@ -249,6 +250,108 @@ def get_style_matchup(
     rows = query(sql, params)
 
     if not rows:
-        return [{"message": f"No style matchup data found for '{player_name}'."}]
+        return [{"info": f"No style matchup data found for '{player_name}'."}]
 
     return rows
+
+
+@matchup_tools.tool()
+def get_pace_vs_spin(
+    batter_id: Annotated[str, "Player ID of the batter"],
+    match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
+    gender: Annotated[str | None, "Filter: male or female"] = None,
+    team: Annotated[str | None, "Filter: batter's team"] = None,
+    opposition: Annotated[str | None, "Filter: opposition team"] = None,
+    venue: Annotated[str | None, "Filter: venue name (partial ILIKE match)"] = None,
+    date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
+    date_to: Annotated[str | None, "Filter: end date (ISO 8601)"] = None,
+) -> list[dict]:
+    """How does a batter perform against pace vs spin bowling?
+
+    Returns aggregate batting stats (balls, runs, dismissals, strike rate, average,
+    dot ball %, boundary %) grouped by broad bowling type (Pace / Spin), with a
+    secondary breakdown by bowling arm style (e.g. Right-arm Pace, Left-arm Spin).
+    """
+    f = MatchFilters(
+        match_type=match_type,
+        gender=gender,
+        team=team,
+        opposition=opposition,
+        venue=venue,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    filt = build_match_filters(f)
+
+    base_from = f"""
+        FROM deliveries d
+        JOIN matches m ON m.id = d.match_id
+        JOIN players pw ON pw.id = d.bowler
+        WHERE d.batter = ?
+        {filt.and_clause}
+    """
+
+    stats_select = """
+        COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')) AS balls,
+        SUM(d.runs_batter) AS runs,
+        COUNT(*) FILTER (
+            WHERE d.wicket_player_out = d.batter
+              AND d.wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')
+        ) AS dismissals,
+        ROUND(
+            SUM(d.runs_batter)::DOUBLE
+            / NULLIF(COUNT(*) FILTER (
+                WHERE d.wicket_player_out = d.batter
+                  AND d.wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')
+            ), 0),
+            2
+        ) AS average,
+        ROUND(
+            100.0 * SUM(d.runs_batter)
+            / NULLIF(COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')), 0),
+            2
+        ) AS strike_rate,
+        ROUND(
+            100.0 * COUNT(*) FILTER (WHERE d.runs_batter = 0 AND (d.extras_type IS NULL OR d.extras_type NOT IN ('wides', 'noballs')))
+            / NULLIF(COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')), 0),
+            1
+        ) AS dot_ball_pct,
+        ROUND(
+            100.0 * COUNT(*) FILTER (WHERE d.runs_batter IN (4, 6))
+            / NULLIF(COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')), 0),
+            1
+        ) AS boundary_pct
+    """
+
+    # Primary: group by broad bowling style (Pace / Spin)
+    broad_sql = f"""
+    SELECT
+        COALESCE(pw.bowling_style_broad, 'Unknown') AS bowling_style_broad,
+        {stats_select}
+    {base_from}
+    GROUP BY pw.bowling_style_broad
+    HAVING COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')) >= 1
+    ORDER BY balls DESC
+    """
+
+    # Secondary: breakdown by bowling arm style (4 categories)
+    arm_sql = f"""
+    SELECT
+        COALESCE(pw.bowling_style_arm, 'Unknown') AS bowling_style_arm,
+        {stats_select}
+    {base_from}
+    GROUP BY pw.bowling_style_arm
+    HAVING COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')) >= 1
+    ORDER BY balls DESC
+    """
+
+    params = [batter_id, *filt.params]
+    broad_rows = query(broad_sql, params)
+    arm_rows = query(arm_sql, params)
+
+    if not broad_rows:
+        return [{"info": "No pace vs spin data found for this batter. Check the batter_id or try broader filters."}]
+
+    return [
+        {"pace_vs_spin": broad_rows, "by_bowling_arm": arm_rows},
+    ]

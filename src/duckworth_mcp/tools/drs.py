@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 
-from duckworth_mcp.db import query
+from duckworth_mcp.db import query, query_one
 from duckworth_mcp.queries.filters import MatchFilters, build_match_filters
 
 drs_tools = FastMCP("drs-tools")
@@ -98,13 +98,16 @@ def get_drs_stats(
     if extra_clauses:
         extra_where = "AND " + " AND ".join(extra_clauses)
 
-    # Group by team if no player specified, otherwise group by player
+    # Group by team if no player specified, otherwise aggregate for the player
     if player_name:
-        group_label = "player"
-        # Determine which player matched to use as the group
+        pid_val = _resolve_player_id(player_name)
+        # Resolve the display name for the player
+        name_row = query_one("SELECT name FROM players WHERE id = ?", [pid_val])
+        display_name = name_row["name"] if name_row else player_name
+
         group_sql = f"""
         SELECT
-            CASE WHEN dr.batter_id = ? THEN pb.name ELSE pp.name END AS {group_label},
+            ? AS player,
             COUNT(*) AS total_reviews,
             COUNT(*) FILTER (WHERE dr.review_result = 'overturned') AS overturned,
             COUNT(*) FILTER (WHERE dr.review_result = 'umpires_call') AS umpires_call,
@@ -113,14 +116,10 @@ def get_drs_stats(
             ROUND(100.0 * COUNT(*) FILTER (WHERE dr.review_result = 'umpires_call') / NULLIF(COUNT(*), 0), 1) AS umpires_call_pct
         FROM drs_reviews dr
         JOIN matches m ON m.id = dr.match_id
-        LEFT JOIN players pb ON pb.id = dr.batter_id
-        LEFT JOIN players pp ON pp.id = dr.bowler_id
         WHERE 1=1 {f.and_clause} {extra_where}
-        GROUP BY CASE WHEN dr.batter_id = ? THEN pb.name ELSE pp.name END
         ORDER BY total_reviews DESC
         """
-        pid_val = _resolve_player_id(player_name)
-        rows = query(group_sql, [pid_val, *f.params, *extra_params, pid_val])
+        rows = query(group_sql, [display_name, *f.params, *extra_params])
     else:
         rows = query(
             f"""
@@ -198,4 +197,143 @@ def get_drs_records(
     )
     if not rows:
         return [{"info": f"No DRS records found for {record_type}"}]
+    return rows
+
+
+@drs_tools.tool()
+def get_umpire_accuracy(
+    umpire_name: Annotated[str | None, "Specific umpire name (partial match). If None, returns a leaderboard."] = None,
+    match_type: Annotated[str | None, "Filter: Test, ODI, T20I, etc."] = None,
+    gender: Annotated[str | None, "Filter: male or female"] = None,
+    date_from: Annotated[str | None, "Filter: start date (ISO 8601)"] = None,
+    date_to: Annotated[str | None, "Filter: end date (ISO 8601)"] = None,
+    min_reviews: Annotated[int, "Minimum DRS reviews against umpire to qualify"] = 10,
+    limit: Annotated[int, "Number of records to return"] = 20,
+) -> list[dict[str, Any]]:
+    """Umpire decision accuracy based on DRS outcomes.
+
+    Shows how often each umpire's original decision is confirmed (upheld or
+    umpire's call) versus overturned.  When a specific umpire is given, also
+    breaks down results by review type (lbw, caught, etc.) and by reviewing
+    team.
+    """
+    f = build_match_filters(
+        _build_filters(
+            match_type=match_type,
+            gender=gender,
+            date_from=date_from,
+            date_to=date_to,
+        ),
+    )
+
+    umpire_clause = ""
+    umpire_params: list[Any] = []
+    if umpire_name:
+        umpire_clause = "AND dr.umpire ILIKE ?"
+        umpire_params.append(f"%{umpire_name}%")
+
+    # --- Main leaderboard / single-umpire summary ---
+    rows = query(
+        f"""
+        SELECT
+            dr.umpire,
+            COUNT(*) AS total_reviews,
+            COUNT(*) FILTER (WHERE dr.review_result = 'upheld') AS upheld,
+            COUNT(*) FILTER (WHERE dr.review_result = 'overturned') AS overturned,
+            COUNT(*) FILTER (WHERE dr.review_result = 'umpires_call') AS umpires_call,
+            ROUND(
+                100.0 * (
+                    COUNT(*) FILTER (WHERE dr.review_result = 'upheld')
+                    + COUNT(*) FILTER (WHERE dr.review_result = 'umpires_call')
+                ) / NULLIF(COUNT(*), 0),
+                1,
+            ) AS accuracy_pct,
+            ROUND(
+                100.0 * COUNT(*) FILTER (WHERE dr.review_result = 'overturned')
+                / NULLIF(COUNT(*), 0),
+                1,
+            ) AS overturn_rate_pct
+        FROM drs_reviews dr
+        JOIN matches m ON m.id = dr.match_id
+        WHERE dr.umpire IS NOT NULL
+            {f.and_clause}
+            {umpire_clause}
+        GROUP BY dr.umpire
+        HAVING COUNT(*) >= ?
+        ORDER BY accuracy_pct DESC, total_reviews DESC
+        LIMIT ?
+        """,
+        [*f.params, *umpire_params, min_reviews, limit],
+    )
+
+    if not rows:
+        return [{"info": "No umpire accuracy data found for the given filters"}]
+
+    # If a specific umpire was requested, enrich with breakdowns
+    if umpire_name:
+        matched_umpires = [r["umpire"] for r in rows]
+
+        # Breakdown by review_type
+        placeholders = ", ".join(["?"] * len(matched_umpires))
+        by_type = query(
+            f"""
+            SELECT
+                dr.umpire,
+                dr.review_type,
+                COUNT(*) AS total,
+                COUNT(*) FILTER (WHERE dr.review_result = 'upheld') AS upheld,
+                COUNT(*) FILTER (WHERE dr.review_result = 'overturned') AS overturned,
+                COUNT(*) FILTER (WHERE dr.review_result = 'umpires_call') AS umpires_call,
+                ROUND(
+                    100.0 * (
+                        COUNT(*) FILTER (WHERE dr.review_result = 'upheld')
+                        + COUNT(*) FILTER (WHERE dr.review_result = 'umpires_call')
+                    ) / NULLIF(COUNT(*), 0),
+                    1,
+                ) AS accuracy_pct
+            FROM drs_reviews dr
+            JOIN matches m ON m.id = dr.match_id
+            WHERE dr.umpire IN ({placeholders})
+                {f.and_clause}
+            GROUP BY dr.umpire, dr.review_type
+            ORDER BY dr.umpire, total DESC
+            """,
+            [*matched_umpires, *f.params],
+        )
+
+        # Breakdown by reviewing_team
+        by_team = query(
+            f"""
+            SELECT
+                dr.umpire,
+                dr.reviewing_team,
+                COUNT(*) AS total,
+                COUNT(*) FILTER (WHERE dr.review_result = 'upheld') AS upheld,
+                COUNT(*) FILTER (WHERE dr.review_result = 'overturned') AS overturned,
+                COUNT(*) FILTER (WHERE dr.review_result = 'umpires_call') AS umpires_call,
+                ROUND(
+                    100.0 * (
+                        COUNT(*) FILTER (WHERE dr.review_result = 'upheld')
+                        + COUNT(*) FILTER (WHERE dr.review_result = 'umpires_call')
+                    ) / NULLIF(COUNT(*), 0),
+                    1,
+                ) AS accuracy_pct
+            FROM drs_reviews dr
+            JOIN matches m ON m.id = dr.match_id
+            WHERE dr.umpire IN ({placeholders})
+                {f.and_clause}
+            GROUP BY dr.umpire, dr.reviewing_team
+            ORDER BY dr.umpire, total DESC
+            """,
+            [*matched_umpires, *f.params],
+        )
+
+        return [
+            {
+                "summary": rows,
+                "by_review_type": by_type,
+                "by_reviewing_team": by_team,
+            }
+        ]
+
     return rows

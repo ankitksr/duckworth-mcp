@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 
 from duckworth_mcp.db import query, query_one
 
@@ -33,8 +33,14 @@ def search_series(
         clauses.append("s.event_name ILIKE ?")
         params.append(f"%{query_str}%")
     if team:
-        clauses.append("(s.team1 = ? OR s.team2 = ?)")
-        params.extend([team, team])
+        # Bilateral: match team1/team2. Tournament: check matches table.
+        clauses.append("""(
+            (s.series_type = 'bilateral' AND (s.team1 = ? OR s.team2 = ?))
+            OR (s.series_type = 'tournament' AND s.id IN (
+                SELECT m.series_id FROM matches m WHERE m.team1 = ? OR m.team2 = ?
+            ))
+        )""")
+        params.extend([team, team, team, team])
     if match_type:
         clauses.append("s.match_type = ?")
         params.append(match_type)
@@ -57,10 +63,12 @@ def search_series(
             s.event_name,
             s.season,
             s.match_type,
+            s.series_type,
             s.team1,
             s.team2,
             s.start_date,
             s.end_date,
+            s.num_teams,
             s.total_matches,
             s.winner,
             s.score_line,
@@ -351,7 +359,9 @@ def get_series_records(
         """
         return query(sql, [*mt_params, limit])
 
-    else:  # closest_win
+    else:  # closest_win — sort runs and wickets separately, interleave by margin
+        # Wins by 1 wicket or 1-10 runs are "closest"; use fractional ranking
+        # to make wicket margins comparable: 1 wkt ~ 5 runs, 2 wkt ~ 20 runs, etc.
         sql = f"""
         SELECT
             m.outcome_winner AS winner,
@@ -368,9 +378,11 @@ def get_series_records(
           AND m.outcome_by_amount > 0
           {mt_clause}
         ORDER BY
-            CASE WHEN m.outcome_by_type = 'runs' THEN m.outcome_by_amount
-                 WHEN m.outcome_by_type = 'wickets' THEN m.outcome_by_amount
-                 ELSE m.outcome_by_amount
+            CASE
+                WHEN m.outcome_by_type = 'runs' THEN m.outcome_by_amount
+                WHEN m.outcome_by_type = 'wickets' THEN m.outcome_by_amount * 15
+                WHEN m.outcome_by_type = 'innings' THEN 500
+                ELSE m.outcome_by_amount * 50
             END ASC
         LIMIT ?
         """
