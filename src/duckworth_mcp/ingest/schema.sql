@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS innings (
 );
 
 CREATE TABLE IF NOT EXISTS deliveries (
-    id              BIGINT,                -- row number (auto-assigned during load)
+    id              BIGINT NOT NULL,       -- per-match delivery counter
     innings_id      VARCHAR NOT NULL REFERENCES innings(id),
     match_id        VARCHAR NOT NULL REFERENCES matches(id),
     over_number     INTEGER NOT NULL,
@@ -107,7 +107,8 @@ CREATE TABLE IF NOT EXISTS deliveries (
     review_batter   VARCHAR,
     review_decision VARCHAR,
     review_type     VARCHAR,
-    review_umpires_call BOOLEAN
+    review_umpires_call BOOLEAN,
+    PRIMARY KEY (innings_id, id)
 );
 
 --------------------------------------------------------------------

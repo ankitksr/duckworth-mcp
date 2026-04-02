@@ -54,6 +54,7 @@ _PK_COLS: dict[str, list[str]] = {
     "players": ["id"],
     "matches": ["id"],
     "innings": ["id"],
+    "deliveries": ["innings_id", "id"],
     "batting_scorecard": ["id"],
     "bowling_scorecard": ["id"],
     "partnerships": ["id"],
