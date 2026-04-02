@@ -74,19 +74,21 @@ def _format_overs(completed_overs: int, remaining_balls: int) -> float:
 
 
 def _extract_extras(delivery: dict[str, Any]) -> tuple[str | None, int]:
-    """Extract extras type and runs from a delivery.
+    """Extract primary extras type and total extras runs from a delivery.
 
-    Returns (extras_type, extras_runs). If multiple extras exist, returns the
-    first one (typically there's only one per delivery, except wides+byes which
-    is rare).
+    Returns (primary_type, total_runs). When multiple extras coexist (e.g.
+    noball + byes), wides/noballs take priority as the primary type since they
+    determine ball legality. Total runs is the sum across all extras types.
     """
     extras = delivery.get("extras", {})
     if not extras:
         return None, 0
-    # Take the first extra type
-    for etype, eruns in extras.items():
-        return etype, eruns
-    return None, 0
+    total = sum(extras.values())
+    # Legality-affecting types take precedence
+    for priority in ("wides", "noballs"):
+        if priority in extras:
+            return priority, total
+    return next(iter(extras)), total
 
 
 def _is_legal_delivery(extras_type: str | None) -> bool:
@@ -309,19 +311,20 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
 
                 innings_runs += runs_total
 
-                # Accumulate extras by type
-                if extras_type == "byes":
-                    extras_byes += extras_runs_val
-                elif extras_type == "legbyes":
-                    extras_legbyes += extras_runs_val
-                elif extras_type == "wides":
-                    extras_wides += extras_runs_val
-                elif extras_type == "noballs":
-                    extras_noballs += extras_runs_val
-                elif extras_type == "penalty":
-                    extras_penalty += extras_runs_val
-                if extras_type:
-                    extras_total += extras_runs_val
+                # Accumulate extras by type (iterate all — a delivery can
+                # have multiple extras, e.g. noball + byes)
+                for _etype, _eruns in del_obj.get("extras", {}).items():
+                    if _etype == "byes":
+                        extras_byes += _eruns
+                    elif _etype == "legbyes":
+                        extras_legbyes += _eruns
+                    elif _etype == "wides":
+                        extras_wides += _eruns
+                    elif _etype == "noballs":
+                        extras_noballs += _eruns
+                    elif _etype == "penalty":
+                        extras_penalty += _eruns
+                    extras_total += _eruns
 
                 # -- Batter stats --
                 if batter not in batter_stats:
@@ -361,10 +364,13 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                     bowler_over_stats[bowler] = {}
 
                 bw = bowler_stats[bowler]
-                # Runs conceded = total - byes - legbyes
-                bowler_runs = runs_total
-                if extras_type in NOT_BOWLER_RUNS:
-                    bowler_runs -= extras_runs_val
+                # Runs conceded = total minus byes/legbyes (from ALL extras
+                # on the delivery, not just the primary type)
+                not_bowler = sum(
+                    v for k, v in del_obj.get("extras", {}).items()
+                    if k in NOT_BOWLER_RUNS
+                )
+                bowler_runs = runs_total - not_bowler
                 bw["runs_conceded"] += bowler_runs
 
                 if is_legal:
