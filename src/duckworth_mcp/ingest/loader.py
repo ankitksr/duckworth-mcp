@@ -537,6 +537,7 @@ def _set_series_id(conn: duckdb.DuckDBPyConnection) -> None:
         UPDATE matches
         SET series_id = event_name || '|' || COALESCE(season, '') || '|' || COALESCE(match_type, '')
         WHERE event_name IS NOT NULL
+          AND series_id IS NULL
     """)
     linked = conn.execute("SELECT COUNT(*) FROM matches WHERE series_id IS NOT NULL").fetchone()[0]
     logger.info("  Linked %d matches to series", linked)
@@ -552,6 +553,10 @@ def _derive_series(conn: duckdb.DuckDBPyConnection) -> int:
       - bilateral: team1, team2, score_line, winner = series winner
       - tournament: team1/team2/score_line = NULL, winner = final winner
     """
+    # Delete existing series rows so they can be re-derived from scratch.
+    # matches.series_id is a plain VARCHAR (no FK to series), so this is safe.
+    # We intentionally keep matches.series_id intact — the bilateral/tournament
+    # UPDATE queries below depend on it.
     conn.execute("DELETE FROM series")
 
     # Step 1: Insert base series with team count and run/wicket aggregates
@@ -680,19 +685,31 @@ def _derive_series(conn: duckdb.DuckDBPyConnection) -> int:
 
 
 def _resolve_venues(conn: duckdb.DuckDBPyConnection) -> int:
-    """Populate venues table from distinct (venue, city) and link matches."""
-    conn.execute("DELETE FROM venues")
-    conn.execute("""
+    """Populate venues table from distinct (venue, city) and link matches.
+
+    Incremental-safe: inserts only new (venue, city) pairs and assigns
+    IDs starting after the current max.
+    """
+    max_id = conn.execute(
+        "SELECT COALESCE(MAX(id), 0) FROM venues"
+    ).fetchone()[0]
+    conn.execute(f"""
         INSERT INTO venues (id, name, city, country)
         SELECT
-            ROW_NUMBER() OVER (ORDER BY venue, city) AS id,
+            {max_id} + ROW_NUMBER() OVER (ORDER BY venue, city) AS id,
             venue AS name,
             city,
             NULL AS country
         FROM (
-            SELECT DISTINCT venue, city
-            FROM matches
-            WHERE venue IS NOT NULL
+            SELECT DISTINCT m.venue, m.city
+            FROM matches m
+            WHERE m.venue IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM venues v
+                  WHERE v.name = m.venue
+                    AND (v.city = m.city
+                         OR (v.city IS NULL AND m.city IS NULL))
+              )
         )
     """)
     conn.execute("""
@@ -700,9 +717,10 @@ def _resolve_venues(conn: duckdb.DuckDBPyConnection) -> int:
         SET venue_id = (
             SELECT v.id FROM venues v
             WHERE v.name = matches.venue
-              AND (v.city = matches.city OR (v.city IS NULL AND matches.city IS NULL))
+              AND (v.city = matches.city
+                   OR (v.city IS NULL AND matches.city IS NULL))
         )
-        WHERE venue IS NOT NULL
+        WHERE venue IS NOT NULL AND venue_id IS NULL
     """)
     count = conn.execute("SELECT COUNT(*) FROM venues").fetchone()[0]
     logger.info("  Resolved %d venues", count)
@@ -980,11 +998,19 @@ def run_update(db_path: str | None = None) -> None:
         logger.info("--- Step 3: Parse new matches ---")
         accum = _parse_and_accumulate(new_files)
 
-        # Step 4: Load new players from registry (safe to re-insert with OR REPLACE)
+        # Step 4: Load new players from registry.
+        # Only INSERT players not already in the DB — upserting existing
+        # players triggers DuckDB's DELETE+INSERT path which violates FK
+        # constraints from child tables (deliveries, batting_scorecard, etc.).
         logger.info("--- Step 4: Load new data ---")
         players = parse_player_registry(csv_path)
-        player_count = _bulk_insert(conn, "players", players, PLAYER_COLS, upsert=True)
-        logger.info("  %-25s %8d rows (upserted)", "players", player_count)
+        existing_ids = {
+            row[0] for row in conn.execute("SELECT id FROM players").fetchall()
+        }
+        new_players = [p for p in players if p["id"] not in existing_ids]
+        logger.info("  Players: %d total, %d new", len(players), len(new_players))
+        player_count = _bulk_insert(conn, "players", new_players, PLAYER_COLS)
+        logger.info("  %-25s %8d rows (inserted)", "players", player_count)
 
         # New matches go in as plain inserts (IDs are guaranteed new).
         # _load_tables handles venue/series derivation in the correct order.
