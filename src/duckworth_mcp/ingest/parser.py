@@ -206,6 +206,12 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
     for team, player_list in players_by_team.items():
         for idx, player_name in enumerate(player_list):
             player_id = registry.get(player_name)
+            if player_id is None:
+                logger.warning(
+                    "  Match %s: player '%s' (%s) not in registry — "
+                    "will be excluded from playing_xi",
+                    match_id, player_name, team,
+                )
             playing_xi_records.append(
                 {
                     "match_id": match_id,
@@ -410,7 +416,7 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                     "innings_id": innings_id,
                     "match_id": match_id,
                     "over_number": over_num,
-                    "ball_number": ball_in_over if is_legal else ball_in_over,
+                    "ball_number": ball_in_over,
                     "batter": batter,
                     "bowler": bowler,
                     "non_striker": non_striker,
