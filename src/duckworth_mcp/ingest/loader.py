@@ -654,12 +654,14 @@ def _derive_series(conn: duckdb.DuckDBPyConnection) -> int:
                     CAST(SUM(CASE WHEN m.outcome_winner = series.team1 THEN 1 ELSE 0 END) AS VARCHAR)
                     || '-'
                     || CAST(SUM(CASE WHEN m.outcome_winner = series.team2 THEN 1 ELSE 0 END) AS VARCHAR)
+                    || '-'
+                    || CAST(SUM(CASE WHEN m.outcome_winner IS NULL THEN 1 ELSE 0 END) AS VARCHAR)
                 FROM matches m WHERE m.series_id = series.id
             ),
             winner = (
                 SELECT outcome_winner FROM matches m
                 WHERE m.series_id = series.id AND m.outcome_winner IS NOT NULL
-                GROUP BY outcome_winner ORDER BY COUNT(*) DESC LIMIT 1
+                GROUP BY outcome_winner ORDER BY COUNT(*) DESC, outcome_winner ASC LIMIT 1
             )
         WHERE series_type = 'bilateral'
     """)
