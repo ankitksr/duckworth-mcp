@@ -564,7 +564,7 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                     if wickets:
                         derived_review_type = wickets[0].get("kind")
 
-                    drs_id = f"{innings_id}-drs-{over_num}-{ball_in_over}"
+                    drs_id = f"{innings_id}-drs-{delivery_counter}"
                     all_drs.append(
                         {
                             "id": drs_id,
