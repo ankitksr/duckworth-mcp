@@ -2,13 +2,13 @@
 
 Cricket analytics MCP server — ball-by-ball stats, records and insights powered by DuckDB. Follow [@duckworthmcp](https://x.com/duckworthmcp) for data-driven cricket insights.
 
-Ask questions in plain English and get answers from 4.5 million deliveries across 9,000+ international and domestic matches. Think ESPNcricinfo's Statsguru, but conversational.
+Ask questions in plain English and get answers from 5 million deliveries across 10,900+ international and domestic matches. Think ESPNcricinfo's Statsguru, but conversational.
 
 ## What's inside
 
-- **9,063 matches** (Tests, ODIs, T20Is) for men's and women's cricket (Dec 2001 – Mar 2026)
-- **4.5M ball-by-ball deliveries** parsed from [Cricsheet](https://cricsheet.org) JSON archives
-- **17,793 players** with optional metadata enrichment (batting hand, bowling style, playing role)
+- **10,926 matches** (Tests, ODIs, T20Is, IPL) for men's and women's cricket (Dec 2001 – Aug 2026)
+- **5M ball-by-ball deliveries** parsed from [Cricsheet](https://cricsheet.org) JSON archives
+- **18,385 players** with optional metadata enrichment (batting hand, bowling style, playing role)
 - **46 tools** across batting, bowling, fielding, matchups, phases, partnerships, DRS, tournaments, series, chases, venues, and more
 - An `run_query` escape hatch for ad-hoc SQL when the structured tools don't cover your question
 
