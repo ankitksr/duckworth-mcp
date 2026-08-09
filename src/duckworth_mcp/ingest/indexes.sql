@@ -8,6 +8,7 @@ CREATE INDEX IF NOT EXISTS idx_matches_teams ON matches(team1, team2);
 CREATE INDEX IF NOT EXISTS idx_matches_event ON matches(event_name);
 CREATE INDEX IF NOT EXISTS idx_matches_series ON matches(series_id);
 CREATE INDEX IF NOT EXISTS idx_matches_venue ON matches(venue_id);
+CREATE INDEX IF NOT EXISTS idx_matches_potm_id ON matches(player_of_match_id);
 
 CREATE INDEX IF NOT EXISTS idx_innings_match ON innings(match_id);
 CREATE INDEX IF NOT EXISTS idx_innings_team ON innings(batting_team);
@@ -15,7 +16,9 @@ CREATE INDEX IF NOT EXISTS idx_innings_team ON innings(batting_team);
 CREATE INDEX IF NOT EXISTS idx_del_innings ON deliveries(innings_id);
 CREATE INDEX IF NOT EXISTS idx_del_match ON deliveries(match_id);
 CREATE INDEX IF NOT EXISTS idx_del_batter ON deliveries(batter);
+CREATE INDEX IF NOT EXISTS idx_del_batter_id ON deliveries(batter_id);
 CREATE INDEX IF NOT EXISTS idx_del_bowler ON deliveries(bowler);
+CREATE INDEX IF NOT EXISTS idx_del_bowler_id ON deliveries(bowler_id);
 CREATE INDEX IF NOT EXISTS idx_del_over ON deliveries(over_number);
 
 CREATE INDEX IF NOT EXISTS idx_bat_sc_player ON batting_scorecard(player_id);

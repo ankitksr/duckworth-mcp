@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS matches (
     toss_winner     VARCHAR,
     toss_decision   VARCHAR,               -- bat, field
     player_of_match VARCHAR,
+    player_of_match_id VARCHAR REFERENCES players(id),
     event_stage     VARCHAR,               -- Final, Semi Final, Super 10, etc.
     ingested_at     TIMESTAMP,             -- when this match was ingested
     -- Series grouping (derived)
@@ -91,8 +92,11 @@ CREATE TABLE IF NOT EXISTS deliveries (
     over_number     INTEGER NOT NULL,
     ball_number     INTEGER NOT NULL,
     batter          VARCHAR NOT NULL,
+    batter_id       VARCHAR REFERENCES players(id),
     bowler          VARCHAR NOT NULL,
+    bowler_id       VARCHAR REFERENCES players(id),
     non_striker     VARCHAR NOT NULL,
+    non_striker_id  VARCHAR REFERENCES players(id),
     runs_batter     INTEGER NOT NULL DEFAULT 0,
     runs_extras     INTEGER NOT NULL DEFAULT 0,
     runs_total      INTEGER NOT NULL DEFAULT 0,
@@ -100,6 +104,7 @@ CREATE TABLE IF NOT EXISTS deliveries (
     extras_runs     INTEGER DEFAULT 0,
     wicket_kind     VARCHAR,               -- bowled, caught, lbw, run out, stumped, etc.
     wicket_player_out VARCHAR,
+    wicket_player_out_id VARCHAR REFERENCES players(id),
     wicket_fielders VARCHAR,               -- comma-separated
     -- DRS fields
     review_by       VARCHAR,
@@ -230,5 +235,12 @@ CREATE TABLE IF NOT EXISTS match_officials (
     role            VARCHAR NOT NULL,      -- 'umpire', 'tv_umpire', 'reserve_umpire', 'match_referee'
     PRIMARY KEY (match_id, name, role)
 );
+
+-- Existing databases created before identity columns were added need ALTERs.
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS player_of_match_id VARCHAR;
+ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS batter_id VARCHAR;
+ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS bowler_id VARCHAR;
+ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS non_striker_id VARCHAR;
+ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS wicket_player_out_id VARCHAR;
 
 -- NOTE: Indexes are created AFTER bulk loading via indexes.sql for performance.

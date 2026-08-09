@@ -78,10 +78,11 @@ def seeded_db(patched_db):
     conn.execute("""
         INSERT INTO matches (id, match_type, gender, team1, team2, season, start_date,
                              venue, city, venue_id, event_name, outcome_winner,
-                             outcome_by_type, outcome_by_amount, toss_winner, toss_decision)
+                             outcome_by_type, outcome_by_amount, toss_winner, toss_decision,
+                             player_of_match, player_of_match_id)
         VALUES ('m001', 'Test', 'male', 'India', 'Australia', '2024/25', '2024-12-26',
                 'Melbourne Cricket Ground', 'Melbourne', 1, 'Border-Gavaskar Trophy',
-                'India', 'runs', 73, 'Australia', 'bat')
+                'India', 'runs', 73, 'Australia', 'bat', 'Virat Kohli', 'p001')
     """)
 
     # Innings
@@ -96,12 +97,13 @@ def seeded_db(patched_db):
     # Deliveries (small sample)
     conn.execute("""
         INSERT INTO deliveries (id, innings_id, match_id, over_number, ball_number,
-                                batter, bowler, non_striker, runs_batter, runs_extras, runs_total)
+                                batter, batter_id, bowler, bowler_id, non_striker, non_striker_id,
+                                runs_batter, runs_extras, runs_total)
         VALUES
-            (1, 'm001-1', 'm001', 0, 1, 'Virat Kohli', 'Pat Cummins', 'Other Batter', 4, 0, 4),
-            (2, 'm001-1', 'm001', 0, 2, 'Virat Kohli', 'Pat Cummins', 'Other Batter', 0, 0, 0),
-            (3, 'm001-1', 'm001', 0, 3, 'Virat Kohli', 'Pat Cummins', 'Other Batter', 1, 0, 1),
-            (4, 'm001-2', 'm001', 0, 1, 'Steve Smith', 'Jasprit Bumrah', 'Other Batter', 0, 0, 0)
+            (1, 'm001-1', 'm001', 0, 1, 'Virat Kohli', 'p001', 'Pat Cummins', 'p003', 'Other Batter', NULL, 4, 0, 4),
+            (2, 'm001-1', 'm001', 0, 2, 'Virat Kohli', 'p001', 'Pat Cummins', 'p003', 'Other Batter', NULL, 0, 0, 0),
+            (3, 'm001-1', 'm001', 0, 3, 'Virat Kohli', 'p001', 'Pat Cummins', 'p003', 'Other Batter', NULL, 1, 0, 1),
+            (4, 'm001-2', 'm001', 0, 1, 'Steve Smith', 'p004', 'Jasprit Bumrah', 'p002', 'Other Batter', NULL, 0, 0, 0)
     """)
 
     # Batting scorecard

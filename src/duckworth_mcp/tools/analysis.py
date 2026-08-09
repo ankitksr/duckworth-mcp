@@ -335,16 +335,17 @@ def get_discipline_stats(
         player = _resolve_player_id(player_name)
         if not player:
             return [{"error": f"Player '{player_name}' not found"}]
-        col = "d.batter" if perspective == "batting" else "d.bowler"
+        col = "d.batter_id" if perspective == "batting" else "d.bowler_id"
         player_clause = f"AND {col} = ?"
-        player_params = [player["name"]]
+        player_params = [player["id"]]
 
-    group_col = "d.batter" if perspective == "batting" else "d.bowler"
+    group_col = "d.batter_id" if perspective == "batting" else "d.bowler_id"
     label = "batter" if perspective == "batting" else "bowler"
 
     sql = f"""
     SELECT
-        p.name AS {label},
+        COALESCE(p.unique_name, p.name) AS {label},
+        p.id AS player_id,
         COUNT(*) AS balls,
         ROUND(100.0 * COUNT(*) FILTER (WHERE d.runs_batter = 0 AND d.runs_extras = 0) / NULLIF(COUNT(*), 0), 1) AS dot_ball_pct,
         ROUND(100.0 * COUNT(*) FILTER (WHERE d.runs_batter IN (4, 6)) / NULLIF(COUNT(*), 0), 1) AS boundary_pct,
@@ -353,9 +354,9 @@ def get_discipline_stats(
         ROUND(SUM(d.runs_batter)::DOUBLE / NULLIF(COUNT(*), 0) * 100, 1) AS strike_rate
     FROM deliveries d
     JOIN matches m ON m.id = d.match_id
-    JOIN players p ON p.name = {group_col}
+    JOIN players p ON p.id = {group_col}
     WHERE 1=1 {f.and_clause} {phase_clause} {player_clause}
-    GROUP BY {group_col}, p.name
+    GROUP BY {group_col}, p.id, p.name, p.unique_name
     HAVING COUNT(*) >= 60
     ORDER BY dot_ball_pct {"DESC" if perspective == "bowling" else "ASC"}
     LIMIT ?

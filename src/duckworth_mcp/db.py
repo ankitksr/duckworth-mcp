@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -13,6 +14,8 @@ DEFAULT_DB_PATH = Path("data/cricket.duckdb")
 SCHEMA_PATH = Path(__file__).parent / "ingest" / "schema.sql"
 INDEXES_PATH = Path(__file__).parent / "ingest" / "indexes.sql"
 
+logger = logging.getLogger(__name__)
+
 
 def get_db_path() -> Path:
     return Path(os.environ.get("DUCKWORTH_MCP_DB", DEFAULT_DB_PATH))
@@ -23,6 +26,79 @@ def get_connection(*, read_only: bool = True) -> duckdb.DuckDBPyConnection:
     return duckdb.connect(str(path), read_only=read_only)
 
 
+def _migrate_identity_columns(conn: duckdb.DuckDBPyConnection) -> None:
+    """Backfill stable player identity columns added after the initial release."""
+    conn.execute("""
+        UPDATE deliveries AS d
+        SET batter_id = (
+            SELECT MIN(xi.player_id)
+            FROM innings i
+            JOIN playing_xi xi
+              ON xi.match_id = d.match_id
+             AND xi.team = i.batting_team
+            JOIN players p ON p.id = xi.player_id
+            WHERE i.id = d.innings_id
+              AND (p.name = d.batter OR p.unique_name = d.batter)
+        )
+        WHERE d.batter_id IS NULL
+    """)
+    conn.execute("""
+        UPDATE deliveries AS d
+        SET bowler_id = (
+            SELECT MIN(xi.player_id)
+            FROM innings i
+            JOIN playing_xi xi
+              ON xi.match_id = d.match_id
+             AND xi.team = i.bowling_team
+            JOIN players p ON p.id = xi.player_id
+            WHERE i.id = d.innings_id
+              AND (p.name = d.bowler OR p.unique_name = d.bowler)
+        )
+        WHERE d.bowler_id IS NULL
+    """)
+    conn.execute("""
+        UPDATE deliveries AS d
+        SET non_striker_id = (
+            SELECT MIN(xi.player_id)
+            FROM innings i
+            JOIN playing_xi xi
+              ON xi.match_id = d.match_id
+             AND xi.team = i.batting_team
+            JOIN players p ON p.id = xi.player_id
+            WHERE i.id = d.innings_id
+              AND (p.name = d.non_striker OR p.unique_name = d.non_striker)
+        )
+        WHERE d.non_striker_id IS NULL
+    """)
+    conn.execute("""
+        UPDATE deliveries AS d
+        SET wicket_player_out_id = (
+            SELECT MIN(xi.player_id)
+            FROM innings i
+            JOIN playing_xi xi
+              ON xi.match_id = d.match_id
+             AND xi.team = i.batting_team
+            JOIN players p ON p.id = xi.player_id
+            WHERE i.id = d.innings_id
+              AND (p.name = d.wicket_player_out OR p.unique_name = d.wicket_player_out)
+        )
+        WHERE d.wicket_player_out_id IS NULL
+          AND d.wicket_player_out IS NOT NULL
+    """)
+    conn.execute("""
+        UPDATE matches AS m
+        SET player_of_match_id = (
+            SELECT MIN(xi.player_id)
+            FROM playing_xi xi
+            JOIN players p ON p.id = xi.player_id
+            WHERE xi.match_id = m.id
+              AND (p.name = m.player_of_match OR p.unique_name = m.player_of_match)
+        )
+        WHERE m.player_of_match_id IS NULL
+          AND m.player_of_match IS NOT NULL
+    """)
+
+
 def init_db() -> None:
     """Create schema if database doesn't exist yet."""
     path = get_db_path()
@@ -30,6 +106,7 @@ def init_db() -> None:
     conn = duckdb.connect(str(path), read_only=False)
     try:
         conn.execute(SCHEMA_PATH.read_text())
+        _migrate_identity_columns(conn)
     finally:
         conn.close()
 
@@ -76,7 +153,6 @@ def query_scalar(sql: str, params: list[Any] | None = None) -> Any:
 @asynccontextmanager
 async def db_lifespan(server):
     """FastMCP lifespan: ensure DB is initialized."""
+    init_db()
     path = get_db_path()
-    if not path.exists():
-        init_db()
     yield {"db_path": str(path)}

@@ -100,6 +100,7 @@ def test_parse_match_extracts_match_info():
     assert match["team1"] == "India"
     assert match["team2"] == "Australia"
     assert match["outcome_winner"] == "India"
+    assert match["player_of_match_id"] is None
 
 
 def test_parse_match_deliveries():
@@ -110,6 +111,9 @@ def test_parse_match_deliveries():
     assert len(deliveries) == 2
     assert deliveries[0]["runs_batter"] == 4
     assert deliveries[1]["runs_batter"] == 0
+    assert deliveries[0]["batter_id"] == "p001"
+    assert deliveries[0]["bowler_id"] == "p003"
+    assert deliveries[0]["non_striker_id"] == "p002"
 
 
 def test_parse_match_no_deliveries():
@@ -150,6 +154,7 @@ def test_parse_match_with_wicket():
     del_with_wicket = result["deliveries"][1]
     assert del_with_wicket["wicket_kind"] == "bowled"
     assert del_with_wicket["wicket_player_out"] == "V Kohli"
+    assert del_with_wicket["wicket_player_out_id"] == "p001"
 
     # Batting scorecard should mark the player as out
     kohli_sc = [b for b in result["batting_scorecard"] if b["player_id"] == "p001"]
@@ -166,6 +171,16 @@ def test_parse_match_playing_xi():
     assert len(xi) == 4  # 2 per team
     teams = {r["team"] for r in xi}
     assert teams == {"India", "Australia"}
+
+
+def test_parse_match_with_player_of_match_id():
+    """Player of the match should be resolved to a stable player ID when present."""
+    data = _minimal_match_data()
+    data["info"]["player_of_match"] = ["V Kohli"]
+    path = _write_match_json(data)
+    result = parse_match(path)
+    assert result["match"]["player_of_match"] == "V Kohli"
+    assert result["match"]["player_of_match_id"] == "p001"
 
 
 def test_parse_invalid_json_returns_none():

@@ -47,6 +47,7 @@ def get_potm_leaderboard(
         SELECT
             m.id,
             m.player_of_match,
+            m.player_of_match_id,
             m.match_type,
             m.start_date,
             m.team1,
@@ -60,7 +61,8 @@ def get_potm_leaderboard(
     ),
     awards AS (
         SELECT
-            p.name,
+            COALESCE(p.unique_name, p.name, pm.player_of_match) AS name,
+            pm.player_of_match_id AS player_id,
             p.country,
             COUNT(*) AS total_awards,
             COUNT(*) FILTER (WHERE pm.match_type = 'Test') AS test_awards,
@@ -71,25 +73,25 @@ def get_potm_leaderboard(
             COUNT(*) FILTER (WHERE pm.match_type = 'MDM') AS mdm_awards,
             MAX(pm.start_date) AS last_award_date
         FROM potm_matches pm
-        JOIN players p ON p.name = pm.player_of_match
-        GROUP BY p.name, p.country
+        LEFT JOIN players p ON p.id = pm.player_of_match_id
+        GROUP BY pm.player_of_match_id, COALESCE(p.unique_name, p.name, pm.player_of_match), p.country
         HAVING COUNT(*) >= ?
     ),
     recent AS (
         SELECT
-            p.name AS player_name,
+            pm.player_of_match_id AS player_id,
             pm.start_date,
             pm.match_type,
             pm.team1,
             pm.team2,
             pm.venue,
             pm.event_name,
-            ROW_NUMBER() OVER (PARTITION BY p.name ORDER BY pm.start_date DESC) AS rn
+            ROW_NUMBER() OVER (PARTITION BY pm.player_of_match_id ORDER BY pm.start_date DESC) AS rn
         FROM potm_matches pm
-        JOIN players p ON p.name = pm.player_of_match
     )
     SELECT
         a.name,
+        a.player_id,
         a.country,
         a.total_awards,
         a.test_awards,
@@ -107,8 +109,8 @@ def get_potm_leaderboard(
             'event': r.event_name
         }} ORDER BY r.start_date DESC) FILTER (WHERE r.rn <= 5) AS recent_awards
     FROM awards a
-    LEFT JOIN recent r ON r.player_name = a.name
-    GROUP BY a.name, a.country, a.total_awards,
+    LEFT JOIN recent r ON r.player_id = a.player_id
+    GROUP BY a.name, a.player_id, a.country, a.total_awards,
              a.test_awards, a.odi_awards, a.odm_awards,
              a.t20_awards, a.it20_awards, a.mdm_awards,
              a.last_award_date

@@ -79,27 +79,29 @@ def get_phase_stats(
     )
     filt = build_match_filters(f)
     phase_filter = _phase_clause(phase)
+    player_id_col = "d.batter_id" if perspective == "batting" else "d.bowler_id"
 
     player_clause = ""
     player_params: list[str] = []
     if player_name:
-        player_clause = "AND p.name ILIKE ?"
-        player_params = [f"%{player_name}%"]
+        player_clause = "AND (p.name ILIKE ? OR p.unique_name ILIKE ?)"
+        player_params = [f"%{player_name}%", f"%{player_name}%"]
 
     if perspective == "batting":
         sql = f"""
         SELECT
-            p.name AS player,
+            COALESCE(p.unique_name, p.name) AS player,
+            p.id AS player_id,
             COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')) AS balls,
             SUM(d.runs_batter) AS runs,
             COUNT(*) FILTER (
-                WHERE d.wicket_player_out = d.batter
+                WHERE d.wicket_player_out_id = d.batter_id
                   AND d.wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')
             ) AS dismissals,
             ROUND(
                 SUM(d.runs_batter)::DOUBLE
                 / NULLIF(COUNT(*) FILTER (
-                    WHERE d.wicket_player_out = d.batter
+                    WHERE d.wicket_player_out_id = d.batter_id
                       AND d.wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')
                 ), 0),
                 2
@@ -121,11 +123,11 @@ def get_phase_stats(
             ) AS boundary_pct
         FROM deliveries d
         JOIN matches m ON m.id = d.match_id
-        JOIN players p ON p.name = d.batter
+        JOIN players p ON p.id = {player_id_col}
         WHERE {phase_filter}
         {filt.and_clause}
         {player_clause}
-        GROUP BY p.name
+        GROUP BY p.id, p.name, p.unique_name
         HAVING COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')) >= 60
         ORDER BY strike_rate DESC
         LIMIT ?
@@ -133,7 +135,8 @@ def get_phase_stats(
     else:
         sql = f"""
         SELECT
-            p.name AS player,
+            COALESCE(p.unique_name, p.name) AS player,
+            p.id AS player_id,
             COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')) AS balls,
             SUM(d.runs_total) AS runs_conceded,
             COUNT(*) FILTER (
@@ -168,11 +171,11 @@ def get_phase_stats(
             ) AS dot_ball_pct
         FROM deliveries d
         JOIN matches m ON m.id = d.match_id
-        JOIN players p ON p.name = d.bowler
+        JOIN players p ON p.id = {player_id_col}
         WHERE {phase_filter}
         {filt.and_clause}
         {player_clause}
-        GROUP BY p.name
+        GROUP BY p.id, p.name, p.unique_name
         HAVING COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')) >= 60
         ORDER BY economy ASC
         LIMIT ?
@@ -237,24 +240,25 @@ def get_situational_stats(
         )
         """
 
-    player_col = "d.batter" if perspective == "batting" else "d.bowler"
+    player_id_col = "d.batter_id" if perspective == "batting" else "d.bowler_id"
 
     if perspective == "batting":
         sql = f"""
         SELECT
-            p.name AS player,
+            COALESCE(p.unique_name, p.name) AS player,
+            p.id AS player_id,
             '{situation}' AS situation,
             COUNT(DISTINCT d.match_id) AS matches,
             COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')) AS balls,
             SUM(d.runs_batter) AS runs,
             COUNT(*) FILTER (
-                WHERE d.wicket_player_out = d.batter
+                WHERE d.wicket_player_out_id = d.batter_id
                   AND d.wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')
             ) AS dismissals,
             ROUND(
                 SUM(d.runs_batter)::DOUBLE
                 / NULLIF(COUNT(*) FILTER (
-                    WHERE d.wicket_player_out = d.batter
+                    WHERE d.wicket_player_out_id = d.batter_id
                       AND d.wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')
                 ), 0),
                 2
@@ -268,16 +272,17 @@ def get_situational_stats(
         FROM deliveries d
         JOIN innings i ON i.id = d.innings_id
         JOIN matches m ON m.id = d.match_id
-        JOIN players p ON p.name = {player_col}
-        WHERE p.name ILIKE ?
+        JOIN players p ON p.id = {player_id_col}
+        WHERE (p.name ILIKE ? OR p.unique_name ILIKE ?)
         {situation_clause}
         {filt.and_clause}
-        GROUP BY p.name
+        GROUP BY p.id, p.name, p.unique_name
         """
     else:
         sql = f"""
         SELECT
-            p.name AS player,
+            COALESCE(p.unique_name, p.name) AS player,
+            p.id AS player_id,
             '{situation}' AS situation,
             COUNT(DISTINCT d.match_id) AS matches,
             COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')) AS balls,
@@ -302,14 +307,14 @@ def get_situational_stats(
         FROM deliveries d
         JOIN innings i ON i.id = d.innings_id
         JOIN matches m ON m.id = d.match_id
-        JOIN players p ON p.name = {player_col}
-        WHERE p.name ILIKE ?
+        JOIN players p ON p.id = {player_id_col}
+        WHERE (p.name ILIKE ? OR p.unique_name ILIKE ?)
         {situation_clause}
         {filt.and_clause}
-        GROUP BY p.name
+        GROUP BY p.id, p.name, p.unique_name
         """
 
-    params = [f"%{player_name}%", *filt.params]
+    params = [f"%{player_name}%", f"%{player_name}%", *filt.params]
     rows = query(sql, params)
 
     if not rows:

@@ -194,6 +194,7 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
         "toss_winner": info.get("toss", {}).get("winner"),
         "toss_decision": info.get("toss", {}).get("decision"),
         "player_of_match": pom[0] if pom else None,
+        "player_of_match_id": registry.get(pom[0]) if pom else None,
         "event_stage": event.get("stage") if isinstance(event, dict) else None,
         "ingested_at": datetime.now(UTC).isoformat(),
         "series_id": None,  # derived later
@@ -418,8 +419,11 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                     "over_number": over_num,
                     "ball_number": ball_in_over,
                     "batter": batter,
+                    "batter_id": registry.get(batter),
                     "bowler": bowler,
+                    "bowler_id": registry.get(bowler),
                     "non_striker": non_striker,
+                    "non_striker_id": registry.get(non_striker),
                     "runs_batter": runs_batter,
                     "runs_extras": runs_extras,
                     "runs_total": runs_total,
@@ -427,6 +431,7 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                     "extras_runs": extras_runs_val if extras_type else 0,
                     "wicket_kind": None,
                     "wicket_player_out": None,
+                    "wicket_player_out_id": None,
                     "wicket_fielders": None,
                     "review_by": None,
                     "review_umpire": None,
@@ -448,6 +453,7 @@ def parse_match(filepath: Path) -> dict[str, Any] | None:
                     if w_idx == 0:
                         delivery_record["wicket_kind"] = kind
                         delivery_record["wicket_player_out"] = player_out
+                        delivery_record["wicket_player_out_id"] = registry.get(player_out)
                         delivery_record["wicket_fielders"] = fielders_str or None
 
                     # Update batter dismissal

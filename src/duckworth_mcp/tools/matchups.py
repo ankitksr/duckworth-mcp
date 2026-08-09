@@ -47,11 +47,11 @@ def get_matchup(
     player_params: list[str] = []
 
     if batter_name:
-        player_clauses.append("pb.name ILIKE ?")
-        player_params.append(f"%{batter_name}%")
+        player_clauses.append("(pb.name ILIKE ? OR pb.unique_name ILIKE ?)")
+        player_params.extend([f"%{batter_name}%", f"%{batter_name}%"])
     if bowler_name:
-        player_clauses.append("pw.name ILIKE ?")
-        player_params.append(f"%{bowler_name}%")
+        player_clauses.append("(pw.name ILIKE ? OR pw.unique_name ILIKE ?)")
+        player_params.extend([f"%{bowler_name}%", f"%{bowler_name}%"])
 
     player_where = ""
     if player_clauses:
@@ -59,34 +59,35 @@ def get_matchup(
 
     # Group by the "other" dimension or both (use CTE column names)
     if batter_name and bowler_name or batter_name or bowler_name:
-        group_cols = "batter, bowler"
-        select_cols = "batter, bowler"
+        group_cols = "batter_id, batter, bowler_id, bowler"
+        select_cols = "batter, batter_id, bowler, bowler_id"
     else:
         # Leaderboard mode: aggregate by batter or bowler
         if perspective == "batter":
-            group_cols = "batter"
-            select_cols = "batter, 'all' AS bowler"
+            group_cols = "batter_id, batter"
+            select_cols = "batter, batter_id, 'all' AS bowler, NULL AS bowler_id"
         else:
-            group_cols = "bowler"
-            select_cols = "'all' AS batter, bowler"
+            group_cols = "bowler_id, bowler"
+            select_cols = "'all' AS batter, NULL AS batter_id, bowler, bowler_id"
 
     order_col = "strike_rate DESC" if perspective == "batter" else "average ASC"
 
     sql = f"""
     WITH matchup_data AS (
         SELECT
-            pb.name AS batter,
-            pw.name AS bowler,
-            d.batter AS batter_id,
+            COALESCE(pb.unique_name, pb.name) AS batter,
+            pb.id AS batter_id,
+            COALESCE(pw.unique_name, pw.name) AS bowler,
+            pw.id AS bowler_id,
             d.runs_batter,
             d.runs_total,
             d.wicket_kind,
-            d.wicket_player_out,
+            d.wicket_player_out_id,
             d.extras_type
         FROM deliveries d
         JOIN matches m ON m.id = d.match_id
-        JOIN players pb ON pb.name = d.batter
-        JOIN players pw ON pw.name = d.bowler
+        JOIN players pb ON pb.id = d.batter_id
+        JOIN players pw ON pw.id = d.bowler_id
         WHERE 1=1
         {filt.and_clause}
         {player_where}
@@ -95,10 +96,10 @@ def get_matchup(
         {select_cols},
         COUNT(*) FILTER (WHERE extras_type IS NULL OR extras_type NOT IN ('wides')) AS balls,
         SUM(runs_batter) AS runs,
-        COUNT(*) FILTER (WHERE wicket_player_out = batter_id AND wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')) AS dismissals,
+        COUNT(*) FILTER (WHERE wicket_player_out_id = batter_id AND wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')) AS dismissals,
         ROUND(
             SUM(runs_batter)::DOUBLE
-            / NULLIF(COUNT(*) FILTER (WHERE wicket_player_out = batter_id AND wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')), 0),
+            / NULLIF(COUNT(*) FILTER (WHERE wicket_player_out_id = batter_id AND wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')), 0),
             2
         ) AS average,
         ROUND(
@@ -165,13 +166,13 @@ def get_style_matchup(
             COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')) AS balls,
             SUM(d.runs_batter) AS runs,
             COUNT(*) FILTER (
-                WHERE d.wicket_player_out = d.batter
+                WHERE d.wicket_player_out_id = d.batter_id
                   AND d.wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')
             ) AS dismissals,
             ROUND(
                 SUM(d.runs_batter)::DOUBLE
                 / NULLIF(COUNT(*) FILTER (
-                    WHERE d.wicket_player_out = d.batter
+                    WHERE d.wicket_player_out_id = d.batter_id
                       AND d.wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')
                 ), 0),
                 2
@@ -193,9 +194,9 @@ def get_style_matchup(
             ) AS boundary_pct
         FROM deliveries d
         JOIN matches m ON m.id = d.match_id
-        JOIN players pb ON pb.name = d.batter
-        JOIN players pw ON pw.name = d.bowler
-        WHERE pb.name ILIKE ?
+        JOIN players pb ON pb.id = d.batter_id
+        JOIN players pw ON pw.id = d.bowler_id
+        WHERE (pb.name ILIKE ? OR pb.unique_name ILIKE ?)
         {filt.and_clause}
         GROUP BY pw.bowling_style
         HAVING COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')) >= 6
@@ -235,16 +236,16 @@ def get_style_matchup(
             ) AS balls_per_wicket
         FROM deliveries d
         JOIN matches m ON m.id = d.match_id
-        JOIN players pb ON pb.name = d.batter
-        JOIN players pw ON pw.name = d.bowler
-        WHERE pw.name ILIKE ?
+        JOIN players pb ON pb.id = d.batter_id
+        JOIN players pw ON pw.id = d.bowler_id
+        WHERE (pw.name ILIKE ? OR pw.unique_name ILIKE ?)
         {filt.and_clause}
         GROUP BY pb.batting_hand
         HAVING COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')) >= 6
         ORDER BY balls DESC
         """
 
-    params = [f"%{player_name}%", *filt.params]
+    params = [f"%{player_name}%", f"%{player_name}%", *filt.params]
     rows = query(sql, params)
 
     if not rows:
@@ -284,8 +285,8 @@ def get_pace_vs_spin(
     base_from = f"""
         FROM deliveries d
         JOIN matches m ON m.id = d.match_id
-        JOIN players pw ON pw.id = d.bowler
-        WHERE d.batter = ?
+        JOIN players pw ON pw.id = d.bowler_id
+        WHERE d.batter_id = ?
         {filt.and_clause}
     """
 
@@ -293,13 +294,13 @@ def get_pace_vs_spin(
         COUNT(*) FILTER (WHERE d.extras_type IS NULL OR d.extras_type NOT IN ('wides')) AS balls,
         SUM(d.runs_batter) AS runs,
         COUNT(*) FILTER (
-            WHERE d.wicket_player_out = d.batter
+            WHERE d.wicket_player_out_id = d.batter_id
               AND d.wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')
         ) AS dismissals,
         ROUND(
             SUM(d.runs_batter)::DOUBLE
             / NULLIF(COUNT(*) FILTER (
-                WHERE d.wicket_player_out = d.batter
+                WHERE d.wicket_player_out_id = d.batter_id
                   AND d.wicket_kind NOT IN ('run out', 'retired hurt', 'retired not out', 'obstructing the field')
             ), 0),
             2

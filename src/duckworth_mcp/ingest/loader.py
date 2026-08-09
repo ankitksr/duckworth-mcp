@@ -69,7 +69,14 @@ _PK_COLS: dict[str, list[str]] = {
 # Used to filter orphan rows before inserting into the real table.
 _FK_REFS: dict[str, dict[str, str]] = {
     "innings": {"match_id": "matches"},
-    "deliveries": {"innings_id": "innings", "match_id": "matches"},
+    "deliveries": {
+        "innings_id": "innings",
+        "match_id": "matches",
+        "batter_id": "players",
+        "bowler_id": "players",
+        "non_striker_id": "players",
+        "wicket_player_out_id": "players",
+    },
     "batting_scorecard": {"innings_id": "innings", "match_id": "matches", "player_id": "players"},
     "bowling_scorecard": {"innings_id": "innings", "match_id": "matches", "player_id": "players"},
     "partnerships": {
@@ -216,6 +223,7 @@ MATCH_COLS = [
     "toss_winner",
     "toss_decision",
     "player_of_match",
+    "player_of_match_id",
     "event_stage",
     "ingested_at",
     "series_id",
@@ -250,8 +258,11 @@ DELIVERY_COLS = [
     "over_number",
     "ball_number",
     "batter",
+    "batter_id",
     "bowler",
+    "bowler_id",
     "non_striker",
+    "non_striker_id",
     "runs_batter",
     "runs_extras",
     "runs_total",
@@ -259,6 +270,7 @@ DELIVERY_COLS = [
     "extras_runs",
     "wicket_kind",
     "wicket_player_out",
+    "wicket_player_out_id",
     "wicket_fielders",
     "review_by",
     "review_umpire",
