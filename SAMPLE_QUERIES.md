@@ -1,7 +1,7 @@
 # Sample Queries for duckworth-mcp
 
-Complex, multi-step prompts to try when using this MCP server with Claude Code.
-Each query exercises multiple tools and requires Claude to synthesise results.
+Complex, multi-step prompts to try when you use this MCP server with Claude Code.
+Each query uses multiple tools. Claude puts the results together.
 
 ---
 

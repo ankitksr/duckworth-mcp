@@ -1,8 +1,8 @@
 # duckworth-mcp
 
-Cricket analytics MCP server — ball-by-ball stats, records and insights powered by DuckDB. Follow [@duckworthmcp](https://x.com/duckworthmcp) for data-driven cricket insights.
+Cricket analytics MCP server that uses DuckDB for ball-by-ball stats, records, and insights. Follow [@duckworthmcp](https://x.com/duckworthmcp) for data-driven cricket insights.
 
-Ask questions in plain English and get answers from 5 million deliveries across 10,900+ international and domestic matches. Think ESPNcricinfo's Statsguru, but conversational.
+Ask questions in plain English and get answers from 5 million deliveries across 10,900+ international and domestic matches. It gives the same data as ESPNcricinfo's Statsguru, but as a conversation.
 
 ## What's inside
 
@@ -10,7 +10,7 @@ Ask questions in plain English and get answers from 5 million deliveries across 
 - **5M ball-by-ball deliveries** parsed from [Cricsheet](https://cricsheet.org) JSON archives
 - **18,385 players** with optional metadata enrichment (batting hand, bowling style, playing role)
 - **46 tools** across batting, bowling, fielding, matchups, phases, partnerships, DRS, tournaments, series, chases, venues, and more
-- An `run_query` escape hatch for ad-hoc SQL when the structured tools don't cover your question
+- A `run_query` escape hatch for ad-hoc SQL, for questions outside the structured tools
 
 ---
 
@@ -43,7 +43,7 @@ uv sync
 
 ### Step 2: Ingest match data
 
-This downloads ~200 MB of Cricsheet archives and loads them into a local DuckDB database. Takes ~15 minutes the first time.
+This downloads about 200 MB of Cricsheet archives and loads them into a local DuckDB database. It takes about 15 minutes for the first run.
 
 ```bash
 uv run duckworth-mcp ingest
@@ -51,7 +51,9 @@ uv run duckworth-mcp ingest
 
 ### Step 3: Enrich player metadata (optional but recommended)
 
-Adds batting hand, bowling style, and playing role for ~80% of players. Enables matchup queries like "Kohli vs left-arm pace".
+It adds batting hand, bowling style, and playing role for ~80% of players. It lets you run matchup queries like "Kohli vs left-arm pace".
+
+> **Note:** Stop the MCP server before you run this command — DuckDB lets only one write connection at a time.
 
 ```bash
 uv run duckworth-mcp enrich
@@ -71,7 +73,7 @@ Open your config file:
 
 Or in Claude Desktop: **Settings > Developer > Edit Config**.
 
-Add this (replace `/path/to/duckworth-mcp` with your actual path):
+Add this JSON. Replace `/path/to/duckworth-mcp` with your actual path:
 
 ```json
 {
@@ -84,7 +86,7 @@ Add this (replace `/path/to/duckworth-mcp` with your actual path):
 }
 ```
 
-**Quit and restart Claude Desktop** for the change to take effect. You should see a hammer icon indicating MCP tools are available.
+**Quit Claude Desktop, then restart it.** This makes the change take effect. A hammer icon appears. It shows that the MCP tools are available.
 
 </details>
 
@@ -95,7 +97,7 @@ Add this (replace `/path/to/duckworth-mcp` with your actual path):
 claude mcp add duckworth-mcp -- uv run --directory /path/to/duckworth-mcp duckworth-mcp serve
 ```
 
-Or add it interactively with `/mcp` inside Claude Code.
+You can also add it interactively with `/mcp` inside Claude Code.
 
 </details>
 
@@ -108,7 +110,7 @@ uv run duckworth-mcp serve --transport http --host 0.0.0.0 --port 8000
 
 </details>
 
-### Step 5: Verify it works
+### Step 5: Make sure it works
 
 Ask Claude any of these:
 
@@ -118,7 +120,7 @@ Ask Claude any of these:
 
 > "Compare Kohli and Root's batting averages in Tests since 2020"
 
-If you get stats back, you're all set.
+If you get stats back, you are ready.
 
 ---
 
@@ -172,7 +174,7 @@ See [SAMPLE_QUERIES.md](SAMPLE_QUERIES.md) for 27 more complex multi-tool prompt
 
 ## Tools
 
-46 tools organized by category. Most accept common filters: `match_type`, `gender`, `team`, `opposition`, `venue`, `city`, `season`, `event_name`, `date_from`, `date_to`.
+The sections below group the 46 tools by category. Most accept common filters: `match_type`, `gender`, `team`, `opposition`, `venue`, `city`, `season`, `event_name`, `date_from`, `date_to`.
 
 ### Player stats
 | Tool | Description |
@@ -193,8 +195,8 @@ See [SAMPLE_QUERIES.md](SAMPLE_QUERIES.md) for 27 more complex multi-tool prompt
 ### Records and leaderboards
 | Tool | Description |
 |------|-------------|
-| `get_batting_records` | Leaderboards: most runs, highest average, most centuries, etc. |
-| `get_bowling_records` | Leaderboards: most wickets, best economy, most 5-wicket hauls, etc. |
+| `get_batting_records` | Leaderboards: most runs, highest average, most centuries, and other categories |
+| `get_bowling_records` | Leaderboards: most wickets, best economy, most 5-wicket hauls, and other categories |
 | `get_fielding_stats` | Catches, stumpings, run-outs per fielder |
 
 ### Team and head-to-head
@@ -255,7 +257,7 @@ See [SAMPLE_QUERIES.md](SAMPLE_QUERIES.md) for 27 more complex multi-tool prompt
 ### Analysis
 | Tool | Description |
 |------|-------------|
-| `get_what_if` | Counterfactual: recalculate stats excluding opponents/venues/events |
+| `get_what_if` | Counterfactual: recalculate stats without opponents/venues/events |
 | `get_emerging_players` | Players whose recent stats outperform career baseline |
 | `get_discipline_stats` | Dot ball %, boundary %, wide rate, extras rate |
 | `get_milestone_tracker` | Players closest to major career milestones |
@@ -294,19 +296,19 @@ See [SAMPLE_QUERIES.md](SAMPLE_QUERIES.md) for 27 more complex multi-tool prompt
 
 ### Cricsheet (primary)
 
-All match data comes from [Cricsheet](https://cricsheet.org), which provides free ball-by-ball data in JSON format. Seven ZIP archives are downloaded:
+All match data comes from [Cricsheet](https://cricsheet.org), which provides free ball-by-ball data in JSON format. duckworth-mcp downloads seven ZIP archives:
 
 - `tests_male`, `odis_male`, `t20s_male`
 - `tests_female`, `odis_female`, `t20s_female`
 - `ipl` (domestic)
 
-Coverage begins around Dec 2001 for Tests, Jun 2002 for ODIs, and Feb 2005 for T20Is. Other domestic leagues (BBL, The Hundred, etc.) are available from Cricsheet but not yet included.
+Coverage begins around Dec 2001 for Tests, Jun 2002 for ODIs, and Feb 2005 for T20Is. Other domestic leagues, for example BBL and The Hundred, are available from Cricsheet. duckworth-mcp does not yet ingest them.
 
-The player registry (`people.csv`) is also downloaded from Cricsheet, providing player IDs and cross-references to ESPNcricinfo and Cricbuzz.
+duckworth-mcp also downloads the player registry (`people.csv`) from Cricsheet. It provides player IDs and cross-references to ESPNcricinfo and Cricbuzz.
 
 ### cricketdata R package (enrichment)
 
-Cricsheet data does not include player attributes like batting hand or bowling style. The `enrich` command downloads `player_meta.csv` (sourced from the [cricketdata](https://github.com/ropenscilabs/cricketdata) R package, ~16K players) and updates the players table with:
+Cricsheet data does not include player attributes, for example batting hand or bowling style. The `enrich` command downloads `player_meta.csv` (from the [cricketdata](https://github.com/ropenscilabs/cricketdata) R package, ~16K players) and updates the players table with:
 
 | Column | Example values |
 |--------|---------------|
@@ -316,13 +318,13 @@ Cricsheet data does not include player attributes like batting hand or bowling s
 | `bowling_style_arm` | Right-arm Pace, Left-arm Spin, etc. (derived) |
 | `playing_role` | Top order Batter, Bowler, Allrounder, Wicketkeeper Batter |
 
-> **Note:** The MCP server must not be running when you enrich (DuckDB allows only one write connection). Stop the server first, run `enrich`, then restart.
+> **Note:** Stop the MCP server before you run `enrich` — DuckDB lets only one write connection at a time. Restart the server after `enrich` finishes.
 
 ---
 
 ## Database schema
 
-Star schema with 14 tables:
+The database uses a star schema with 14 tables:
 
 **Dimension tables:** `players`, `venues`
 
@@ -336,35 +338,35 @@ See [`src/duckworth_mcp/ingest/schema.sql`](src/duckworth_mcp/ingest/schema.sql)
 
 ## Known limitations
 
-1. **Player enrichment coverage** — The cricketdata CSV covers ~16K of ~18K players (80%). Enrichment rates vary: batting hand (80%), bowling style (67%), playing role (27%). Players from associate nations and domestic leagues are less likely to have metadata.
+1. **Player enrichment coverage** — The cricketdata CSV has data for ~16K of ~18K players (80%). Enrichment rates vary: batting hand (80%), bowling style (67%), playing role (27%). Players from associate nations and domestic leagues often do not have metadata.
 
-2. **No live data** — All data is historical, sourced from Cricsheet file downloads. Use `update` to pull recently completed matches.
+2. **No live data** — All data is historical. It comes from Cricsheet file downloads. Use `update` to add recently completed matches.
 
-3. **DuckDB single-writer** — DuckDB allows only one write connection at a time. The MCP server must be stopped before running `ingest`, `update`, or `enrich`.
+3. **DuckDB single-writer** — DuckDB lets only one connection write to the database at a time. Stop the MCP server before you run `ingest`, `update`, or `enrich`.
 
-4. **Captain/keeper flags** — The `playing_xi` table includes `is_captain` and `is_keeper` columns, but Cricsheet JSON v2 does not annotate these. They remain `FALSE` for all entries.
+4. **Captain/keeper flags** — The `playing_xi` table includes `is_captain` and `is_keeper` columns, but Cricsheet JSON v2 does not have this data. The columns remain `FALSE` for all entries.
 
 ---
 
 ## Troubleshooting
 
-**"Server won't start" / Claude can't see the tools**
+**"The server does not start" / Claude cannot see the tools**
 - Make sure you ran `uv run duckworth-mcp ingest` first — the server needs the database to exist.
 - Check the path in your config is absolute, not relative.
 - Restart Claude Desktop fully (quit, not just close the window).
 
 **"No data found" for queries**
 - Check the match type spelling: `Test`, `ODI`, `T20` (not `T20I` — Cricsheet uses `T20` for domestic and `IT20` for international T20s).
-- Use `search_players` first to verify the exact player name in the database.
-- Try broader filters (remove date range or specific event).
+- Use `search_players` first to make sure the player name in the database is correct.
+- Try broader filters. Remove the date range or the event filter.
 
 **Ingestion failed or timed out**
-- The first run downloads ~200 MB. If your connection is slow, it may time out. Re-run `uv run duckworth-mcp ingest` — it resumes where it left off.
-- If DuckDB reports a lock error, make sure no other process (including the MCP server) is using the database.
+- The first run downloads about 200 MB. If your connection is slow, it can time out. Run `uv run duckworth-mcp ingest` again — it starts again from where it stopped.
+- If DuckDB reports a lock error, make sure that no other process — for example, the MCP server — uses the database.
 
 **"uv: command not found"**
 - Install uv: `curl -LsSf https://astral.sh/uv/install.sh | sh` (Mac/Linux) or `brew install uv`.
-- Restart your terminal after installing.
+- After you install uv, restart your terminal.
 
 ---
 
